@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux build + self test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (Linux native)
+        run: make -j"$(nproc)"
+
+      - name: Pure-logic self test (deck ring / pager landing)
+        run: ./output/wsnOS selftest
+
+      - name: RTOS demo smoke test
+        run: |
+          failed=0
+          for demo in sleep sem mqueue mutex eflags timer cqueue mem; do
+            echo "== $demo =="
+            timeout 5 ./output/wsnOS "$demo" > "/tmp/$demo.log" 2>&1
+            code=$?
+            if [ "$code" -ne 124 ]; then
+              echo "::error::demo '$demo' exited early with code $code"
+              tail -20 "/tmp/$demo.log"
+              failed=1
+            fi
+          done
+          exit $failed

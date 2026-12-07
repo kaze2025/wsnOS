@@ -1,0 +1,427 @@
+# =============================================================================
+# wsnOS - Windows 交叉编译 Makefile（MinGW-w64）
+#
+# 用法：
+#   make -f Makefile.mingw                # 构建 output/wsnOS.exe
+#   make -f Makefile.mingw clean          # 删除所有构建产物
+#   make -f Makefile.mingw run ARGS=sleep # 尝试在 wine 下运行（若已安装）
+#
+# 工具链位置：硬编码为解压在
+#   $(HOME)/claude-tools/mingw-w64/usr/bin
+# 下的便携版 MinGW-w64，因此本构建不依赖用户的 PATH 或任何系统级
+# 软件包安装。若要使用其他工具链，可覆盖 MINGW_BIN：
+#   make -f Makefile.mingw MINGW_BIN=/path/to/mingw/bin
+#
+# 不受影响的是 Linux 的 GCC 模拟构建：它继续使用顶层的
+# `makefile`（本文件名首字母大写，因此不带 -f 时 `make` 不会
+# 自动选中它）。
+# =============================================================================
+
+# 定位 MinGW-w64 工具链。搜索顺序（先用先得）：
+#   1. 命令行上显式覆盖 MINGW_BIN=...
+#   2. ./toolchain/mingw-w64/usr/bin    （源码树内，由 tools/scripts/setup_mingw_linux.sh 部署）
+#   3. $HOME/wsnOS-mingw/usr/bin        （由安装脚本以默认 --target 部署）
+#   4. $HOME/claude-tools/mingw-w64/usr/bin  （旧位置，保留以向后兼容）
+#   5. /usr/bin                         （系统 apt 安装的 gcc-mingw-w64-x86-64）
+ifeq ($(origin MINGW_BIN), undefined)
+  MINGW_BIN := $(firstword \
+      $(wildcard $(CURDIR)/toolchain/mingw-w64/usr/bin) \
+      $(wildcard $(CURDIR)/toolchain/mingw64/bin) \
+      $(wildcard $(HOME)/wsnOS-mingw/usr/bin) \
+      $(wildcard $(HOME)/claude-tools/mingw-w64/usr/bin) \
+      $(wildcard /c/msys64/ucrt64/bin) \
+      $(wildcard /c/msys64/mingw64/bin) \
+      $(wildcard /usr/bin))
+endif
+ifeq ($(MINGW_BIN),)
+  $(error MinGW-w64 toolchain not found. Run tools/scripts/setup_mingw_linux.sh, \
+          or apt install gcc-mingw-w64-x86-64, or pass MINGW_BIN=/path/to/bin)
+endif
+
+# 交叉工具链提供的是 x86_64-w64-mingw32-gcc；原生 MinGW 安装
+# （MSYS2 / WinLibs）提供的则是普通的 gcc.exe。两者都接受。
+ifneq ($(wildcard $(MINGW_BIN)/x86_64-w64-mingw32-gcc.exe),)
+  CC := $(MINGW_BIN)/x86_64-w64-mingw32-gcc.exe
+else ifneq ($(wildcard $(MINGW_BIN)/x86_64-w64-mingw32-gcc),)
+  CC := $(MINGW_BIN)/x86_64-w64-mingw32-gcc
+else ifneq ($(wildcard $(MINGW_BIN)/gcc.exe),)
+  CC := $(MINGW_BIN)/gcc.exe
+else
+  CC := $(MINGW_BIN)/gcc
+endif
+
+TOPDIR     := $(CURDIR)
+OUTPUTDIR  := $(TOPDIR)/output
+OUTPUTNAME := wsnOS.exe
+LISTDIR    := $(TOPDIR)/output/list
+DISTDIR    := $(TOPDIR)/tools/dist
+DISTNAME   := wsnOS-windows
+
+# 打包进 Windows 分发包 zip / tarball 的文件。
+DIST_FILES := \
+    $(OUTPUTDIR)/$(OUTPUTNAME) \
+    $(TOPDIR)/test_windows.bat \
+    $(TOPDIR)/docs/README_WIN.md \
+    $(TOPDIR)/docs/LVGL_PORT.md \
+    $(TOPDIR)/docs/lvgl_demo.png \
+    $(TOPDIR)/docs/jsui_demo.png \
+    $(TOPDIR)/docs/JS_PORT.md \
+    $(TOPDIR)/docs/SYS_FRAMEWORK.md \
+    $(TOPDIR)/docs/BDD_LCD.md \
+    $(TOPDIR)/docs/BDD_SPEAKER.md \
+    $(TOPDIR)/docs/BDD_VIDEO.md \
+    $(TOPDIR)/docs/sys_video.png \
+    $(TOPDIR)/docs/sys_demo.png \
+    $(TOPDIR)/docs/sys_apps.png \
+    $(TOPDIR)/docs/sys_control.png \
+    $(TOPDIR)/docs/sys_homes.png \
+    $(TOPDIR)/docs/sys_notifications.png \
+    $(TOPDIR)/docs/TEST_PLAN.md \
+    $(TOPDIR)/docs/LINUX_BUG_FIX.md
+
+# JavaScript 应用放在模拟的设备卷上，因此归档必须保留
+# fs_win32/apps/ 的目录结构（与此不同，DIST_FILES 是扁平存放的）。
+# fs_win32/watch/apps/ 存放智能手表小程序，由 `wsnOS.exe watch`
+# 以同样的方式加载。
+DIST_APPS   := $(wildcard $(TOPDIR)/fs_win32/apps/*)
+DIST_WATCH  := $(wildcard $(TOPDIR)/fs_win32/watch/apps/*)
+# JS 主界面索引目录（产品把它交给框架，目录名沿用 faces）。
+DIST_WATCH_HOMES := $(wildcard $(TOPDIR)/fs_win32/watch/faces/*)
+# 小程序下的媒体文件（视频片段）。上面的通配符只能看到目录项本身，
+# 因此这里逐个列出文件，以保证 `dist` 的内容真实完整。
+DIST_MEDIA  := $(wildcard $(TOPDIR)/fs_win32/watch/apps/video/clips/*)
+
+INCDIRS := \
+    $(TOPDIR)/kernel/inc \
+    $(TOPDIR)/port \
+    $(TOPDIR)/port/fs \
+    $(TOPDIR)/port/bsp_win32 \
+    $(TOPDIR)/bdd \
+    $(TOPDIR)/bdd/bdd_speaker \
+    $(TOPDIR)/bdd/bdd_video \
+    $(TOPDIR)/bdd/bdd_lcd \
+    $(TOPDIR)/bdd/bdd_touch \
+    $(TOPDIR)/bdd/bdd_sensors \
+    $(TOPDIR)/bdd/bdd_encoder \
+    $(TOPDIR)/app
+
+# ---- LVGL（可选） ----------------------------------------------------------
+# 在 Windows 上默认启用 GUI 演示。可在命令行上覆盖：
+#   make -f Makefile.mingw LVGL=0     （不带 LVGL，构建更小更快）
+#   make -f Makefile.mingw LVGL=1     （默认）
+# wsnOS 适配层（tick/delay/内存 + /vbus/lcd 和 /vbus/touch 设备）位于
+# third_party/os_port/lvgl/，其中不含任何平台相关代码；Windows 的
+# 显示面板与输入后端分别在 bdd/bdd_lcd/ 和 bdd/bdd_touch/。
+LVGL ?= 1
+
+# ---- LCD 像素格式（帧缓冲 / LVGL 绘制格式） --------------------------------
+#   LCD_DEPTH=16  RGB565（默认）：帧缓冲、绘制缓冲、刷新带宽减半
+#   LCD_DEPTH=32  ARGB8888：帧缓冲带逐像素 alpha，内存/带宽翻倍
+# 两个值都会编进每个目标文件，切换时靠下面的配置标记触发全量重编。
+LCD_DEPTH ?= 16
+
+ifeq ($(LVGL),1)
+  LVGL_DIR := $(TOPDIR)/third_party/lvgl
+  INCDIRS  += $(TOPDIR)/third_party/os_port/lvgl $(LVGL_DIR) $(LVGL_DIR)/include
+endif
+
+# ---- GIF 动画（可选，依赖 LVGL） -------------------------------------------
+#   make -f Makefile.mingw GIF=0     （不带解码器，镜像小一点）
+#   make -f Makefile.mingw GIF=1     （默认）
+# 打开时：LVGL 的 lv_gif 控件 + AnimatedGIF 解码器编进来，框架多出
+# sys_ui_gif()（C）和 lv.gif()（脚本）。关掉时两者都不存在（C 侧是一个
+# 返回 NULL 的空壳，脚本侧没有 lv.gif），产品和脚本不需要改代码。
+GIF ?= 1
+ifeq ($(LVGL),0)
+  ifeq ($(GIF),1)
+    $(info GIF=1 需要 LVGL=1：按 GIF=0 构建)
+  endif
+  GIF := 0
+endif
+
+# ---- JerryScript（可选） ---------------------------------------------------
+# 在 Windows 上默认启用 JavaScript 引擎 + `js` 演示。
+#   make -f Makefile.mingw JS=0     （不带引擎，构建更小更快）
+#   make -f Makefile.mingw JS=1     （默认）
+# 移植层位于 third_party/os_port/js/，只使用 wsnOS 的接口
+# （wsn_mem_*、wsn_get_msec、wsn_sleep、port/wsn_services.h、fs_*），
+# 因此把它搬到板子上时，只需把 js_hal_pc.c 换成 js_hal_mcu_example.c
+# 风格的代码，再加上一个实现这些 wsnOS 服务的 BSP。
+# 参见 docs/JS_PORT.md。
+JS ?= 1
+
+ifeq ($(JS),1)
+  JERRY_DIR := $(TOPDIR)/third_party/jerryscript
+  INCDIRS  += $(TOPDIR)/third_party/os_port/js $(JERRY_DIR)
+endif
+
+# 框架要用 js_bindings_lvgl.h 里的 JS_TOUCH_* 常量（触摸冒泡的判定编码），
+# 那个头只依赖 <stdint.h>，和 JerryScript 无关，所以 LVGL 构建一律带上路径。
+ifeq ($(LVGL),1)
+  INCDIRS += $(TOPDIR)/third_party/os_port/js
+endif
+
+# ---- 系统框架（sys_framework）+ 手表产品 --------------
+# shell 的 UI 只需要 LVGL；JerryScript 只决定"小程序 / JS 主界面"那一半
+# 是否存在，C 内置应用和内置主界面不依赖它。app/watch/ 存放手表相关的 C 代码
+# （配置 shell 的演示入口）。
+ifeq ($(LVGL),1)
+  INCDIRS += $(TOPDIR)/sys_framework
+  INCDIRS += $(TOPDIR)/app/watch
+  INCDIRS += $(TOPDIR)/app/wsndemo
+endif
+
+INCLUDES := $(addprefix -I,$(INCDIRS))
+
+# -D_WIN32 由 mingw 自动定义；这里仍然防御性地设置 CONFIG_SD_SPI=0
+# （源文件本来就有保护，但这样能明确表达意图）。
+# -MMD -MP：为每个目标文件生成一个 .d 文件，列出它包含过的头文件，
+# 这样修改一个共享头文件（wsn_type.h、wsn_config.h 等）就会重建所有
+# 依赖它的目标文件。没有这一项时，修改结构体布局会留下使用旧布局的
+# 陈旧目标文件，并与新的目标文件链接在一起 —— 这是一个静默的
+# 内存破坏缺陷，极难定位。
+CFLAGS := -std=gnu99 -Wall -O2 -g -pipe -MMD -MP \
+          $(INCLUDES) \
+          -DGCC_EMULATE=1 \
+          -DCONFIG_LVGL=$(LVGL) \
+          -DCONFIG_JS=$(JS) \
+          -DCONFIG_GIF=$(GIF) \
+          -DCONFIG_LCD_COLOR_DEPTH=$(LCD_DEPTH) \
+          -D_WIN32_WINNT=0x0A00
+
+# winmm:   timeBeginPeriod/timeEndPeriod。kernel32 是隐式链接的。
+# user32:  /vbus/lcd 设备所需的窗口 + 消息循环，以及日志窗口。
+# gdi32:   DIB/GDI 位块传输（bdd/bdd_lcd/）以及日志窗口的画刷。
+# comdlg32: 日志窗口的“保存日志…”通用文件对话框。
+# mf*:     Media Foundation —— /vbus/video 设备
+#          （bdd/bdd_video/），MP4 + MPEG-TS 解码。
+LDFLAGS := -lwinmm -luser32 -lgdi32 -lcomdlg32 \
+           -lmfplat -lmfreadwrite -lmfuuid -lole32 -luuid
+
+ifeq ($(LVGL),1)
+  CFLAGS  += -DLV_CONF_INCLUDE_SIMPLE -DUNICODE -D_UNICODE
+endif
+
+ifeq ($(JS),1)
+  # 引擎使用自己的固定堆（与 MCU 构建相同的模型；512 KB 是
+  # JerryScript 的默认值）。不带模块加载器，启用看门狗支持，
+  # 关闭发布版的断言。MEM_STATS：让 jerry_heap_stats() 可用，
+  # 模拟器每 10 s 打一行 [js] heap（上板可以关掉，几乎不影响）。
+
+  CFLAGS += -DJERRY_GLOBAL_HEAP_SIZE=512 \
+            -DJERRY_MODULE_SYSTEM=0 \
+            -DJERRY_VM_HALT=1 \
+            -DJERRY_ERROR_MESSAGES=1 \
+            -DJERRY_NDEBUG=1 \
+            -DJERRY_MEM_STATS=1
+endif
+
+# ---- 源文件枚举 ----
+# Linux 的 port/bsp/* 和 bsp_stm32/* 不参与编译。演示程序和 RTOS 测试
+# 位于 app/test/；该目录还残留着原 STM32 专用布局的文件
+# （bdd_init.c、test_bdd.c、test_irq.c、wsn_fatfs_test.c、
+# wsn_sd_test.c），它们没有被任何地方列出，因此在这里永远不会被编译。
+SRCS := \
+    $(wildcard $(TOPDIR)/kernel/src/*.c) \
+    $(TOPDIR)/port/wsn_port.c \
+    $(TOPDIR)/port/wsn_services.c \
+    $(wildcard $(TOPDIR)/port/bsp_win32/*.c) \
+    $(wildcard $(TOPDIR)/bdd/*.c) \
+    $(TOPDIR)/bdd/bdd_speaker/bdd_speaker_win32.c \
+    $(TOPDIR)/bdd/bdd_video/bdd_video_win32.c \
+    $(TOPDIR)/bdd/bdd_lcd/bdd_lcd_win32.c \
+    $(TOPDIR)/bdd/bdd_touch/bdd_touch_win32.c \
+    $(TOPDIR)/bdd/bdd_sensors/bdd_sensors_win32.c \
+    $(TOPDIR)/bdd/bdd_encoder/bdd_encoder_win32.c \
+    $(TOPDIR)/app/main.c \
+    $(TOPDIR)/app/test/test_eflags.c \
+    $(TOPDIR)/app/test/test_mem.c \
+    $(TOPDIR)/app/test/test_mqueue.c \
+    $(TOPDIR)/app/test/test_mutex.c \
+    $(TOPDIR)/app/test/test_sem.c \
+    $(TOPDIR)/app/test/test_signal.c \
+    $(TOPDIR)/app/test/test_sleep.c \
+    $(TOPDIR)/app/test/test_slice.c \
+    $(TOPDIR)/app/test/test_timer.c \
+    $(TOPDIR)/app/test/wsn_cqueue_test.c \
+    $(TOPDIR)/app/test/lvgl_demo.c \
+    $(TOPDIR)/app/test/fs_demo.c \
+    $(TOPDIR)/app/test/speaker_demo.c \
+    $(TOPDIR)/app/test/video_demo.c \
+    $(TOPDIR)/app/test/js_demo.c \
+    $(TOPDIR)/app/test/js_ui_demo.c \
+    $(TOPDIR)/port/fs/fs.c \
+    $(TOPDIR)/port/fs/fs_backend_pc.c
+
+ifeq ($(LVGL),1)
+  # 完整的 LVGL 核心。可选的驱动/库/示例通过
+  # third_party/os_port/lvgl/lv_conf.h 关闭，其源码也用 #if 加以保护，
+  # 因此整棵 src 目录可以原样编译（与 LVGL 自带 CMake 的做法相同）。
+  SRCS += $(TOPDIR)/third_party/os_port/lvgl/lv_port_display.c
+  SRCS += $(TOPDIR)/third_party/os_port/lvgl/lv_port_fs.c
+  SRCS += $(TOPDIR)/third_party/os_port/lvgl/lv_port_mem.c
+  SRCS += $(shell find $(LVGL_DIR)/src -type f -name '*.c')
+endif
+
+ifeq ($(JS),1)
+  # 合并版的 JerryScript 核心加上 wsnOS 移植层。MCU HAL 模板
+  # （third_party/os_port/js/js_hal_mcu_example.c）只是文档性质的示例，
+  # 故意不参与编译。
+  SRCS += $(TOPDIR)/third_party/jerryscript/jerryscript.c
+  SRCS += $(TOPDIR)/third_party/os_port/js/jerry_port.c \
+          $(TOPDIR)/third_party/os_port/js/js_hal_pc.c \
+          $(TOPDIR)/third_party/os_port/js/js_engine.c \
+          $(TOPDIR)/third_party/os_port/js/js_app.c \
+          $(TOPDIR)/third_party/os_port/js/js_bindings.c \
+          $(TOPDIR)/third_party/os_port/js/js_bindings_audio.c \
+          $(TOPDIR)/third_party/os_port/js/js_bindings_video.c \
+          $(TOPDIR)/third_party/os_port/js/js_bindings_lvgl.c \
+          $(TOPDIR)/third_party/os_port/js/js_background_service.c
+endif
+
+ifeq ($(LVGL),1)
+  # 系统框架：UI shell、边缘页、分页器、会话、`sys` JS 对象、
+  # 它的 BDD 设备客户端，以及生成的 CJK 子集字体。
+  # 框架本身只依赖 LVGL —— JS=0 时小程序 / JS 主界面这些模块留空
+  # （sys_apps / sys_sessions / sys_bindings 自带空实现），C 内置应用照常可用。
+  # app/watch/ 额外提供手表产品（wsn_watch_test）；app/watch/faces/
+  # 是内置 C 主界面（一个主界面一个 .c）。app/wsndemo/ 是最小产品：
+  # 纯色主界面 + 三块纯色边缘页面，没有任何应用。
+  SRCS += $(wildcard $(TOPDIR)/sys_framework/*.c) \
+          $(wildcard $(TOPDIR)/sys_framework/fonts/*.c) \
+          $(wildcard $(TOPDIR)/app/watch/*.c) \
+          $(wildcard $(TOPDIR)/app/watch/faces/*.c) \
+          $(wildcard $(TOPDIR)/app/wsndemo/*.c)
+
+  # 框架纯算术自检（只依赖 sys_deck_math.h）
+  SRCS += $(TOPDIR)/app/test/sys_logic_test.c
+endif
+
+# 排序 + 去重（演示与测试源文件在概念上重叠，但文件名并不重叠；
+# 排序是为了防御将来的重命名）。
+SRCS := $(sort $(SRCS))
+
+# 目标文件在 output/list/ 下镜像源文件树的目录结构，而 Linux 构建把它的对象
+# 平铺在同一个文件夹里（镜像出的子目录把两者区分开来）。
+OBJS := $(patsubst $(TOPDIR)/%.c,$(LISTDIR)/%.o,$(SRCS))
+
+# 由 -MMD 生成的头文件依赖（每个 .o 旁边一个 .d）。
+DEPS := $(OBJS:.o=.d)
+
+# 在 LVGL=0/1、JS=0/1 或 LCD_DEPTH=16/32 之间切换会改变 CONFIG_*，
+# 而这些值会被编入每个目标文件（演示表保护、像素格式、#if 块）。make
+# 察觉不到命令行变量的变化，因此为每种配置保留一个标记文件：当请求的
+# 值对应的标记不存在时，就创建它并重建所有目标文件。
+CONFIG_STAMP := $(LISTDIR)/.config-lvgl-$(LVGL)-js-$(JS)-lcd-$(LCD_DEPTH)
+
+$(CONFIG_STAMP):
+	@mkdir -p $(LISTDIR)
+	@rm -f $(LISTDIR)/.config-lvgl-*
+	@touch $@
+
+$(OBJS): $(CONFIG_STAMP)
+
+# ---- 规则 ----
+# 上面的配置标记是一条显式规则；若不指明，GNU make 会把它当成默认目标。
+# 这里保持 `all` 作为默认目标。
+.DEFAULT_GOAL := all
+
+.PHONY: all clean run test dirs dist zip tar srcpkg
+
+# 默认目标既构建 .exe，也对它打包。如果只想要二进制而不要重新打包，
+# 请运行 `make -f Makefile.mingw exe`。
+all: dirs $(OUTPUTDIR)/$(OUTPUTNAME) dist
+
+exe: dirs $(OUTPUTDIR)/$(OUTPUTNAME)
+
+dirs:
+	@mkdir -p $(OUTPUTDIR) $(LISTDIR) $(DISTDIR)
+
+# 源代码分发包。`git archive` 会隐式遵守 .gitignore（未跟踪的文件
+# 永远不会被包含），因此 tools/dist/、output/、*.o、test_logs/ 等
+# 都会被自动排除。接收方解压 tarball 后按 docs/BUILDING.md 操作即可。
+SRCPKG_NAME := wsnOS-src
+srcpkg: dirs
+	@command -v git >/dev/null 2>&1 || { echo "ERROR: git is required for srcpkg"; exit 1; }
+	@test -d .git || { echo "ERROR: not in a git working tree"; exit 1; }
+	@echo "Packing source archive from HEAD..."
+	@git archive --format=tar.gz \
+	    --prefix=$(SRCPKG_NAME)/ \
+	    -o $(DISTDIR)/$(SRCPKG_NAME).tar.gz HEAD
+	@git archive --format=zip \
+	    --prefix=$(SRCPKG_NAME)/ \
+	    -o $(DISTDIR)/$(SRCPKG_NAME).zip HEAD
+	@echo "-------- source archives --------"
+	@ls -lh $(DISTDIR)/$(SRCPKG_NAME).tar.gz $(DISTDIR)/$(SRCPKG_NAME).zip
+
+# LVGL 构建有约 500 个目标文件；把它们全部放在命令行上会超出
+# Windows CreateProcess 的限制（32767 字符），make 会以 "make (e=87)"
+# 失败。因此改为写入 GCC 的响应文件。
+$(OUTPUTDIR)/$(OUTPUTNAME): $(OBJS)
+	@mkdir -p $(@D)
+	$(file >$(LISTDIR)/objs.rsp,$(OBJS))
+	$(CC) -o $@ @$(LISTDIR)/objs.rsp $(LDFLAGS)
+	@echo "-------- built $@ --------"
+	@file $@ 2>/dev/null || true
+
+$(LISTDIR)/%.o: $(TOPDIR)/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+# 便利目标：如果系统里有 wine，就尝试用它运行生成的 .exe。演示选择器
+# 通过 ARGS 传入，例如   make -f Makefile.mingw run ARGS=sem
+ARGS ?=
+run: all
+	@if command -v wine >/dev/null 2>&1; then \
+	    wine $(OUTPUTDIR)/$(OUTPUTNAME) $(ARGS); \
+	else \
+	    echo "wine not installed - copy $(OUTPUTDIR)/$(OUTPUTNAME) to Windows to run"; \
+	fi
+
+# ---- 打包 ----
+# 无论是 .exe、被打包的文档、fs_win32/apps/ 中的应用还是视频片段发生变化，
+# 两个归档都会被重新生成。顶层文件会被压平（--transform / -j），
+# 但 fs_win32/apps/ 会保留为目录，这样文件系统就能从与目标板上
+# 相同的路径加载这些应用。
+dist: $(DISTDIR)/$(DISTNAME).zip $(DISTDIR)/$(DISTNAME).tar.gz
+
+zip: $(DISTDIR)/$(DISTNAME).zip
+tar: $(DISTDIR)/$(DISTNAME).tar.gz
+
+$(DISTDIR)/$(DISTNAME).zip: $(DIST_FILES) $(DIST_APPS) $(DIST_WATCH) $(DIST_WATCH_HOMES) $(DIST_MEDIA) | dirs
+	@if ! command -v zip >/dev/null 2>&1; then \
+	    echo "WARNING: 'zip' not installed - skipping $@ (tar.gz is still built)"; \
+	else \
+	    rm -f $@; \
+	    zip -j $@ $(DIST_FILES); \
+	    cd $(TOPDIR) && zip -r $(DISTDIR)/$(DISTNAME).zip fs_win32/apps fs_win32/watch; \
+	    echo "-------- packaged $@ --------"; \
+	    ls -lh $@; \
+	fi
+
+$(DISTDIR)/$(DISTNAME).tar.gz: $(DIST_FILES) $(DIST_APPS) $(DIST_WATCH) $(DIST_WATCH_HOMES) $(DIST_MEDIA) | dirs
+	@rm -f $@ $(DISTDIR)/$(DISTNAME).tar
+	tar --force-local -cf $(DISTDIR)/$(DISTNAME).tar --transform 's,.*/,,' $(DIST_FILES)
+	tar --force-local -rf $(DISTDIR)/$(DISTNAME).tar -C $(TOPDIR) fs_win32/apps
+	tar --force-local -rf $(DISTDIR)/$(DISTNAME).tar -C $(TOPDIR) fs_win32/watch
+	gzip -9 -f $(DISTDIR)/$(DISTNAME).tar
+	@echo "-------- packaged $@ --------"
+	@ls -lh $@
+
+# output/list/ 与 Linux 构建共用，后者的目标文件平铺在其中：这里只删除
+# 本文件在 output/list/ 下创建的那份源文件树镜像。
+MINGW_LISTDIRS := $(addprefix $(LISTDIR)/,app bdd kernel port sys_framework third_party)
+
+test: exe
+	$(TOPDIR)/output/wsnOS.exe selftest
+
+clean:
+	rm -rf $(MINGW_LISTDIRS) $(LISTDIR)/objs.rsp \
+	       $(LISTDIR)/.config-lvgl-* \
+	       $(OUTPUTDIR)/$(OUTPUTNAME) \
+	       $(DISTDIR)/$(DISTNAME).zip $(DISTDIR)/$(DISTNAME).tar.gz \
+	       $(DISTDIR)/$(SRCPKG_NAME).tar.gz $(DISTDIR)/$(SRCPKG_NAME).zip
+
+# 由 -MMD 生成的头文件依赖文件。首次构建时它们还不存在，
+# 会被静默忽略。
+-include $(DEPS)

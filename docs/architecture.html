@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wsnOS 系统架构 · 接口 · 移植指南</title>
+<style>
+  :root{
+    --bg:#0b111b; --bg2:#0f1724; --card:#121b2b; --card2:#16223a;
+    --line:#223049; --text:#e6edf7; --muted:#8b98ad;
+    --accent:#5ad1ff; --accent2:#3d8bfd; --green:#34d399;
+    --orange:#ff9f43; --red:#ff6b6b; --purple:#a78bfa;
+    --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 80% -10%,#13233d 0%,var(--bg) 55%) fixed;
+    color:var(--text);
+    font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  /* ---------- layout ---------- */
+  .wrap{display:grid; grid-template-columns:270px minmax(0,1fr); max-width:1500px; margin:0 auto}
+  nav{
+    position:sticky; top:0; align-self:start; height:100vh; overflow:auto;
+    padding:24px 18px 40px; border-right:1px solid var(--line);
+    background:rgba(11,17,27,.75); backdrop-filter:blur(8px);
+  }
+  nav .brand{font-weight:700; letter-spacing:.5px; font-size:16px; margin-bottom:4px}
+  nav .ver{color:var(--muted); font-size:12px; margin-bottom:18px}
+  nav ol{list-style:none; margin:0; padding:0; font-size:13.5px}
+  nav ol li{margin:2px 0}
+  nav ol a{display:block; padding:5px 10px; border-radius:8px; color:var(--muted); border-left:2px solid transparent}
+  nav ol a:hover{background:var(--card); color:var(--text); text-decoration:none}
+  nav ol a.lv{color:var(--text); font-weight:600; margin-top:8px}
+  nav .sub a{padding-left:24px; font-size:12.8px}
+  main{padding:36px 48px 120px; min-width:0}
+  header.hero{
+    border:1px solid var(--line); border-radius:20px; padding:30px 34px; margin-bottom:34px;
+    background:
+      radial-gradient(700px 260px at 90% 0%,rgba(90,209,255,.16),transparent 60%),
+      radial-gradient(500px 240px at 10% 100%,rgba(167,139,250,.12),transparent 60%),
+      linear-gradient(180deg,var(--card2),var(--card));
+  }
+  header.hero h1{margin:0 0 8px; font-size:28px; letter-spacing:.5px}
+  header.hero p{margin:0; color:var(--muted); max-width:820px}
+  .meta{display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; font-size:12px; color:var(--muted)}
+  .meta span{border:1px solid var(--line); border-radius:999px; padding:3px 10px; background:rgba(255,255,255,.02)}
+
+  section{margin:0 0 58px; scroll-margin-top:24px}
+  h2{font-size:22px; margin:0 0 14px; padding-bottom:10px; border-bottom:1px solid var(--line)}
+  h2 .tag{font-size:12px; font-weight:500; color:var(--muted); margin-left:10px}
+  h3{font-size:17px; margin:26px 0 10px; color:#cfe4ff}
+  h4{font-size:14.5px; margin:18px 0 8px; color:var(--accent)}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0; padding-left:22px}
+  li{margin:4px 0}
+
+  /* ---------- layer stack ---------- */
+  .stack{display:flex; flex-direction:column; gap:8px; margin:18px 0 6px}
+  .layer{display:grid; grid-template-columns:64px 190px 1fr; gap:14px; align-items:center;
+    border:1px solid var(--line); border-radius:14px; padding:12px 16px; background:var(--card)}
+  .layer .lv{font:600 13px var(--mono); color:#04101c; background:var(--accent); border-radius:8px;
+    text-align:center; padding:4px 0; letter-spacing:.5px}
+  .layer.l1 .lv{background:var(--green)}
+  .layer.l2 .lv{background:var(--orange)}
+  .layer.l3 .lv{background:var(--purple)}
+  .layer.l4 .lv{background:var(--accent2)}
+  .layer.l5 .lv{background:#f472b6}
+  .layer .name{font-weight:650}
+  .layer .name small{display:block; color:var(--muted); font:400 12px var(--mono)}
+  .layer .desc{color:var(--muted); font-size:13.5px}
+
+  /* ---------- tables ---------- */
+  table{width:100%; border-collapse:collapse; margin:12px 0 18px; font-size:13.6px}
+  th,td{border:1px solid var(--line); padding:8px 11px; vertical-align:top}
+  th{background:var(--card2); text-align:left; color:#cfe4ff; font-weight:600; white-space:nowrap}
+  tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+  td code, li code, p code, th code{font-family:var(--mono); font-size:12.6px; color:#9fe3ff;
+    background:rgba(90,209,255,.08); border:1px solid rgba(90,209,255,.16); border-radius:5px; padding:0 5px}
+
+  /* ---------- code ---------- */
+  pre{background:#08101b; border:1px solid var(--line); border-radius:12px; padding:14px 16px;
+    overflow:auto; font:12.8px/1.65 var(--mono); color:#cfe4ff; margin:10px 0 16px}
+  pre .c{color:#7f8db0}
+  pre .k{color:#a78bfa}
+  pre .s{color:#34d399}
+
+  /* ---------- callouts ---------- */
+  .callout{border:1px solid var(--line); border-left:4px solid var(--accent);
+    background:rgba(90,209,255,.05); border-radius:10px; padding:12px 16px; margin:14px 0}
+  .callout.warn{border-left-color:var(--orange); background:rgba(255,159,67,.05)}
+  .callout.ok{border-left-color:var(--green); background:rgba(52,211,153,.05)}
+  .callout b{color:#fff}
+
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+  @media (max-width:1150px){ .grid2{grid-template-columns:1fr} }
+
+  /* ---------- architecture diagram ---------- */
+  .diagram{margin:20px 0 10px}
+  .diagram svg{display:block; width:100%; height:auto}
+  .diagram figcaption{color:var(--muted); font-size:12.5px; margin-top:10px; text-align:center}
+  @media (max-width:900px){
+    .diagram{overflow-x:auto; -webkit-overflow-scrolling:touch}
+    .diagram svg{min-width:920px}
+  }
+  @media print{
+    .diagram svg{break-inside:avoid}
+  }
+
+  ul.check{list-style:none; padding-left:0}
+  ul.check li{padding-left:26px; position:relative}
+  ul.check li::before{content:"✓"; position:absolute; left:6px; color:var(--green); font-weight:700}
+
+  .badge{display:inline-block; font:600 11.5px var(--mono); border-radius:999px; padding:1px 9px;
+    border:1px solid var(--line); color:var(--muted); margin-left:6px}
+  .badge.win{color:#9fe3ff; border-color:rgba(90,209,255,.35)}
+  .badge.lin{color:#a7f3d0; border-color:rgba(52,211,153,.35)}
+  .badge.stm{color:#ffd7a8; border-color:rgba(255,159,67,.35)}
+
+  footer{color:var(--muted); font-size:12.5px; border-top:1px solid var(--line); padding-top:18px}
+
+  @media (max-width:900px){
+    .wrap{grid-template-columns:1fr}
+    nav{position:static; height:auto; border-right:0; border-bottom:1px solid var(--line)}
+    main{padding:26px 20px 80px}
+    .layer{grid-template-columns:56px 1fr}
+    .layer .desc{grid-column:1/-1}
+  }
+  @media print{
+    body{background:#fff; color:#111}
+    nav{display:none}
+    .wrap{display:block}
+    main{padding:0}
+    header.hero,.layer,pre,table,.callout{border-color:#ccc; background:#fff; box-shadow:none}
+    pre,td code,th code{color:#111; background:#f6f6f6}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <div class="brand">wsnOS</div>
+  <div class="ver">架构 · 接口 · 移植指南</div>
+  <ol>
+    <li><a href="#overview">0. 一眼看全</a></li>
+    <li><a href="#layers" class="lv">分层总览</a></li>
+
+    <li><a href="#l0" class="lv">L0 平台 / BSP</a></li>
+    <li class="sub"><a href="#l0-if">接口</a></li>
+    <li class="sub"><a href="#l0-port">移植说明</a></li>
+
+    <li><a href="#l1" class="lv">L1 内核</a></li>
+    <li class="sub"><a href="#l1-if">接口</a></li>
+    <li class="sub"><a href="#l1-port">移植 / 配置</a></li>
+
+    <li><a href="#l2" class="lv">L2 BDD 设备</a></li>
+    <li class="sub"><a href="#l2-if">设备契约</a></li>
+    <li class="sub"><a href="#l2-port">新增设备</a></li>
+
+    <li><a href="#l3" class="lv">L3 适配层</a></li>
+    <li class="sub"><a href="#l3-lvgl">LVGL</a></li>
+    <li class="sub"><a href="#l3-js">JavaScript</a></li>
+    <li class="sub"><a href="#l3-fs">文件系统</a></li>
+    <li class="sub"><a href="#l3-port">移植说明</a></li>
+
+    <li><a href="#l4" class="lv">L4 系统框架</a></li>
+    <li class="sub"><a href="#l4-if">公共接口</a></li>
+    <li class="sub"><a href="#l4-input">输入模型</a></li>
+    <li class="sub"><a href="#l4-port">接入 / 移植</a></li>
+
+    <li><a href="#l5" class="lv">L5 产品</a></li>
+    <li class="sub"><a href="#l5-watch">watch</a></li>
+    <li class="sub"><a href="#l5-wsndemo">wsndemo</a></li>
+    <li class="sub"><a href="#l5-port">新产品</a></li>
+
+    <li><a href="#case" class="lv">接入实战：两台虚拟设备</a></li>
+    <li class="sub"><a href="#case-design">案例设计</a></li>
+    <li class="sub"><a href="#case-bdd">1 契约</a></li>
+    <li class="sub"><a href="#case-driver">2 驱动与设备对象</a></li>
+    <li class="sub"><a href="#case-port">3 板级注册与构建</a></li>
+    <li class="sub"><a href="#case-js">4 暴露给脚本</a></li>
+    <li class="sub"><a href="#case-app">5 小程序调用</a></li>
+    <li class="sub"><a href="#case-verify">6 验证与加更多设备</a></li>
+
+    <li><a href="#build" class="lv">构建与运行</a></li>
+    <li><a href="#budget">资源预算</a></li>
+    <li><a href="#checklist" class="lv">移植检查单</a></li>
+    <li><a href="#refs">参考索引</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="hero">
+  <h1>wsnOS 系统架构 · 接口 · 移植指南</h1>
+  <p>wsnOS 是一套面向单屏智能设备的 RTOS + 设备总线 + 系统框架：内核负责任务、同步与内存，
+     BDD 总线把硬件变成 <code>/vbus/&lt;名字&gt;</code> 设备，系统框架（LVGL + JerryScript）在此之上
+     提供主界面、分页器、边缘页面和小程序宿主。本页按层说明每层<strong>提供什么接口</strong>、
+     <strong>向下需要什么</strong>，以及<strong>换一块板子要怎么接</strong>。</p>
+  <div class="meta">
+    <span>平台仿真：Win32 / Linux / 裸机（STM32F10x）</span>
+    <span>UI：LVGL 9.6</span>
+    <span>脚本：JerryScript 3.0</span>
+    <span>文档日期：2026-11-30</span>
+  </div>
+</header>
+
+<!-- ===================================================================== -->
+<section id="overview">
+<h2>0. 一眼看全</h2>
+
+<p>整个系统分成 <strong>6 层</strong>，依赖方向只有一个：<strong>上层调下层，下层不知道上层</strong>。
+   设备层（L2）不认识 LVGL、不认识脚本、不认识框架；框架（L4）不认识“手表”这个词，
+   一切产品差异由 L5 通过公共头文件 <code>sys_interface.h</code> 注入。</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 1240 920" role="img" aria-label="wsnOS 产品框架全景图：产品层、系统框架、适配层、BDD 设备层、内核、BSP 与硬件，以及层间接口">
+  <title>wsnOS 产品框架全景</title>
+  <desc>从上到下依次是产品、系统框架、适配层（LVGL / JerryScript / 文件系统 / SYS_HAL）、BDD 设备总线、内核、BSP 和硬件。层间箭头标注各自唯一的接口。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5ad1ff"/>
+    </marker>
+  </defs>
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+
+  <rect x="0.5" y="0.5" width="1239" height="919" rx="18" fill="#0d1522" stroke="#223049"/>
+
+  <!-- 标题 / 图例 -->
+  <text x="28" y="33" font-size="14" font-weight="700" fill="#e6edf7">wsnOS 产品框架全景（6 层 + 硬件）</text>
+  <line x1="898" y1="27" x2="930" y2="27" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="938" y="31" font-size="10.5" fill="#8b98ad">接口：上层调用 / 事件上送，下层不知道上层</text>
+
+  <!-- ================= L5 产品 ================= -->
+  <rect x="20" y="60" width="1200" height="116" rx="14" fill="#111a2a" stroke="#1f2d46"/>
+  <rect x="34" y="78" width="56" height="24" rx="7" fill="#f472b6"/>
+  <text x="62" y="90" font-size="11" font-weight="700" fill="#2a0b1e" text-anchor="middle" dominant-baseline="central">L5</text>
+  <text x="104" y="94" font-size="13" font-weight="700" fill="#e6edf7">产品 / 演示</text>
+  <text x="104" y="111" font-size="10" fill="#8b98ad">app/watch · app/wsndemo · app/test</text>
+
+  <rect x="300" y="74" width="470" height="84" rx="10" fill="#142033" stroke="#3b2a44"/>
+  <text x="316" y="95" font-size="11.5" font-weight="700" fill="#f9a8d4">watch（完整产品）</text>
+  <g font-size="9.5" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">
+    <rect x="314" y="106" width="82" height="22" rx="6" fill="#1b2740" stroke="#2b3e60"/>
+    <text x="355" y="117">C 主界面 ×3</text>
+    <rect x="404" y="106" width="74" height="22" rx="6" fill="#1b2740" stroke="#2b3e60"/>
+    <text x="441" y="117">边缘页 ×3</text>
+    <rect x="486" y="106" width="82" height="22" rx="6" fill="#1b2740" stroke="#2b3e60"/>
+    <text x="527" y="117">C 一级页 ×2</text>
+    <rect x="576" y="106" width="88" height="22" rx="6" fill="#1b2740" stroke="#2b3e60"/>
+    <text x="620" y="117">JS 小程序 ×9</text>
+    <rect x="672" y="106" width="82" height="22" rx="6" fill="#1b2740" stroke="#2b3e60"/>
+    <text x="713" y="117">JS 主界面</text>
+  </g>
+
+  <rect x="786" y="74" width="252" height="84" rx="10" fill="#142033" stroke="#3b2a44"/>
+  <text x="802" y="95" font-size="11.5" font-weight="700" fill="#f9a8d4">wsndemo（最小产品）</text>
+  <text x="802" y="114" font-size="9.5" fill="#8b98ad">纯色主页 · 左 / 下 / 上边缘页</text>
+  <text x="802" y="130" font-size="9.5" fill="#8b98ad">无应用 · 无 JS · 无传感器</text>
+
+  <rect x="1052" y="74" width="152" height="84" rx="10" fill="#0f1a2a" stroke="#3a5a86" stroke-dasharray="4 4"/>
+  <text x="1128" y="106" font-size="10" fill="#9fe3ff" text-anchor="middle">产品只 include</text>
+  <text x="1128" y="123" font-size="10" font-family="ui-monospace,Consolas,monospace" fill="#9fe3ff" text-anchor="middle">sys_interface.h</text>
+  <text x="1128" y="140" font-size="9" fill="#8b98ad" text-anchor="middle">不碰内部分层</text>
+
+  <!-- L5 / L4 接口 -->
+  <line x1="620" y1="178" x2="620" y2="202" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="634" y="195" font-size="10" fill="#8b98ad">注册与回调：sys_home_t / sys_page_t / sys_app_t</text>
+
+  <!-- ================= L4 系统框架 ================= -->
+  <rect x="20" y="204" width="1200" height="148" rx="14" fill="#111a2a" stroke="#1f2d46"/>
+  <rect x="34" y="222" width="56" height="24" rx="7" fill="#3d8bfd"/>
+  <text x="62" y="234" font-size="11" font-weight="700" fill="#04101c" text-anchor="middle" dominant-baseline="central">L4</text>
+  <text x="104" y="238" font-size="13" font-weight="700" fill="#e6edf7">系统框架</text>
+  <text x="104" y="255" font-size="10" fill="#8b98ad">sys_framework/</text>
+
+  <g font-size="10.5" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">
+    <rect x="300" y="218" width="112" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="356" y="231">主界面链表</text>
+    <rect x="422" y="218" width="128" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="486" y="231">一级界面分页器</text>
+    <rect x="560" y="218" width="150" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="635" y="231">边缘页面（左/下/上）</text>
+    <rect x="720" y="218" width="112" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="776" y="231">小程序宿主</text>
+    <rect x="842" y="218" width="112" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="898" y="231">后台会话 / 音频</text>
+    <rect x="964" y="218" width="110" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1019" y="231">sys JS 对象</text>
+    <rect x="1084" y="218" width="100" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1134" y="231">toast / 对话框</text>
+
+    <rect x="300" y="252" width="140" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="370" y="265">触摸归属 / 输入路由</text>
+    <rect x="450" y="252" width="150" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="525" y="265">编码器适配 / 反向防抖</text>
+    <rect x="610" y="252" width="112" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="666" y="265">主界面注册</text>
+    <rect x="732" y="252" width="112" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="788" y="265">页面注册</text>
+    <rect x="854" y="252" width="150" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="929" y="265">应用扫描 / 启动 / 回收</text>
+    <rect x="1014" y="252" width="140" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1084" y="265">帧调度 / 会话 tick</text>
+  </g>
+  <text x="300" y="322" font-size="10" fill="#8b98ad">对外：sys_interface.h　·　对下：sys_os_hal / lv_port / fs（三个接缝）　·　整体跑在唯一的 UI 任务里（LVGL + JerryScript + 页面回调）</text>
+
+  <!-- L4 / L3 接口 -->
+  <line x1="620" y1="354" x2="620" y2="378" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="634" y="371" font-size="10" fill="#8b98ad">lv_* · lv_port_* · fs_* · sys JS 绑定</text>
+
+  <!-- ================= L3 适配层 ================= -->
+  <rect x="20" y="380" width="1200" height="92" rx="14" fill="#111a2a" stroke="#1f2d46"/>
+  <rect x="34" y="398" width="56" height="24" rx="7" fill="#a78bfa"/>
+  <text x="62" y="410" font-size="11" font-weight="700" fill="#1a1030" text-anchor="middle" dominant-baseline="central">L3</text>
+  <text x="104" y="414" font-size="13" font-weight="700" fill="#e6edf7">适配层</text>
+  <text x="104" y="431" font-size="10" fill="#8b98ad">lvgl · js · fs · services</text>
+
+  <g>
+    <rect x="300" y="396" width="212" height="44" rx="9" fill="#17233a" stroke="#2b3e60"/>
+    <text x="406" y="410" font-size="11" font-weight="700" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">LVGL 9.6</text>
+    <text x="406" y="427" font-size="9.5" fill="#8b98ad" text-anchor="middle" dominant-baseline="central">显示 · 输入 · 内存 · 文件</text>
+
+    <rect x="524" y="396" width="212" height="44" rx="9" fill="#17233a" stroke="#2b3e60"/>
+    <text x="630" y="410" font-size="11" font-weight="700" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">JerryScript 3.0</text>
+    <text x="630" y="427" font-size="9.5" fill="#8b98ad" text-anchor="middle" dominant-baseline="central">js_hal · 绑定 · 引擎</text>
+
+    <rect x="748" y="396" width="212" height="44" rx="9" fill="#17233a" stroke="#2b3e60"/>
+    <text x="854" y="410" font-size="11" font-weight="700" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">文件系统 fs</text>
+    <text x="854" y="427" font-size="9.5" fill="#8b98ad" text-anchor="middle" dominant-baseline="central">PC 卷 / FatFs</text>
+
+    <rect x="972" y="396" width="212" height="44" rx="9" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1078" y="410" font-size="11" font-weight="700" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">SYS_HAL</text>
+    <text x="1078" y="427" font-size="9.5" fill="#8b98ad" text-anchor="middle" dominant-baseline="central">now · sleep · log · RTC · 退出</text>
+  </g>
+
+  <!-- L3 / L2 接口 -->
+  <line x1="620" y1="474" x2="620" y2="498" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="634" y="491" font-size="10" fill="#8b98ad">设备事件：触摸 / 按键 / 编码器 / 音频帧</text>
+
+  <!-- ================= L2 BDD ================= -->
+  <rect x="20" y="500" width="1200" height="100" rx="14" fill="#111a2a" stroke="#1f2d46"/>
+  <rect x="34" y="518" width="56" height="24" rx="7" fill="#ff9f43"/>
+  <text x="62" y="530" font-size="11" font-weight="700" fill="#2a1503" text-anchor="middle" dominant-baseline="central">L2</text>
+  <text x="104" y="534" font-size="13" font-weight="700" fill="#e6edf7">BDD 设备层</text>
+  <text x="104" y="551" font-size="10" fill="#8b98ad">bdd/bdd_*</text>
+
+  <g font-size="10.5" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">
+    <rect x="300" y="520" width="130" height="32" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="365" y="536">/vbus/lcd</text>
+    <rect x="450" y="520" width="130" height="32" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="515" y="536">/vbus/touch</text>
+    <rect x="600" y="520" width="130" height="32" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="665" y="536">/vbus/encoder</text>
+    <rect x="750" y="520" width="130" height="32" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="815" y="536">/vbus/speaker</text>
+    <rect x="900" y="520" width="130" height="32" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="965" y="536">/vbus/video</text>
+    <rect x="1050" y="520" width="130" height="32" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1115" y="536">/vbus/sensors</text>
+  </g>
+  <g stroke="#ff9f43" stroke-width="1" opacity="0.7">
+    <line x1="365" y1="552" x2="365" y2="570"/>
+    <line x1="515" y1="552" x2="515" y2="570"/>
+    <line x1="665" y1="552" x2="665" y2="570"/>
+    <line x1="815" y1="552" x2="815" y2="570"/>
+    <line x1="965" y1="552" x2="965" y2="570"/>
+    <line x1="1115" y1="552" x2="1115" y2="570"/>
+  </g>
+  <line x1="300" y1="570" x2="1180" y2="570" stroke="#ff9f43" stroke-width="1.6" opacity="0.8"/>
+  <text x="300" y="591" font-size="9.5" fill="#8b98ad">设备总线 /vbus：驱动 + 设备对象，独占打开；中断 / 窗口过程只写环形队列，业务在读取侧做</text>
+
+  <!-- L2 / L1 接口 -->
+  <line x1="620" y1="602" x2="620" y2="626" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="634" y="619" font-size="10" fill="#8b98ad">dev_open / read / write / ioctl / close</text>
+
+  <!-- ================= L1 内核 ================= -->
+  <rect x="20" y="628" width="1200" height="92" rx="14" fill="#111a2a" stroke="#1f2d46"/>
+  <rect x="34" y="646" width="56" height="24" rx="7" fill="#34d399"/>
+  <text x="62" y="658" font-size="11" font-weight="700" fill="#032018" text-anchor="middle" dominant-baseline="central">L1</text>
+  <text x="104" y="662" font-size="13" font-weight="700" fill="#e6edf7">内核</text>
+  <text x="104" y="679" font-size="10" fill="#8b98ad">kernel/ · wsn_api.h</text>
+
+  <g text-anchor="middle" dominant-baseline="central">
+    <rect x="300" y="650" width="104" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="352" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">任务 / 调度</text><text x="352" y="681" font-size="9" fill="#8b98ad">抢占 + 时间片</text>
+    <rect x="414" y="650" width="104" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="466" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">信号量 / 互斥</text><text x="466" y="681" font-size="9" fill="#8b98ad">优先级继承</text>
+    <rect x="528" y="650" width="160" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="608" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">消息 / 事件 / 信号</text><text x="608" y="681" font-size="9" fill="#8b98ad">阻塞 / 超时</text>
+    <rect x="698" y="650" width="78" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="737" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">定时器</text><text x="737" y="681" font-size="9" fill="#8b98ad">单次 / 周期</text>
+    <rect x="786" y="650" width="76" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="824" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">内存</text><text x="824" y="681" font-size="9" fill="#8b98ad">best-fit</text>
+    <rect x="872" y="650" width="86" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="915" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">环形队列</text><text x="915" y="681" font-size="9" fill="#8b98ad">SPSC</text>
+    <rect x="968" y="650" width="94" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1015" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">BDD 核心</text><text x="1015" y="681" font-size="9" fill="#8b98ad">总线 / 驱动 / 设备</text>
+    <rect x="1072" y="650" width="110" height="44" rx="8" fill="#17233a" stroke="#2b3e60"/>
+    <text x="1127" y="664" font-size="10.5" font-weight="700" fill="#cfe4ff">运行时监控</text><text x="1127" y="681" font-size="9" fill="#8b98ad">栈 / CPU / 堆</text>
+  </g>
+
+  <!-- L1 / L0 接口 -->
+  <line x1="620" y1="722" x2="620" y2="746" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="634" y="739" font-size="10" fill="#8b98ad">cpu_* · tick · port_stack_init · 平台服务</text>
+
+  <!-- ================= L0 BSP ================= -->
+  <rect x="20" y="748" width="1200" height="84" rx="14" fill="#111a2a" stroke="#1f2d46"/>
+  <rect x="34" y="766" width="56" height="24" rx="7" fill="#5ad1ff"/>
+  <text x="62" y="778" font-size="11" font-weight="700" fill="#04101c" text-anchor="middle" dominant-baseline="central">L0</text>
+  <text x="104" y="782" font-size="13" font-weight="700" fill="#e6edf7">平台 / BSP</text>
+  <text x="104" y="799" font-size="10" fill="#8b98ad">port/</text>
+
+  <g font-size="10" fill="#cfe4ff" text-anchor="middle" dominant-baseline="central">
+    <rect x="300" y="766" width="150" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="375" y="779">CPU 临界区 / 上下文切换</text>
+    <rect x="460" y="766" width="76" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="498" y="779">tick</text>
+    <rect x="546" y="766" width="96" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="594" y="779">栈初始化</text>
+    <rect x="652" y="766" width="96" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="700" y="779">控制台 / flush</text>
+    <rect x="758" y="766" width="110" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="813" y="779">RTC / 时区</text>
+    <rect x="878" y="766" width="90" height="26" rx="7" fill="#17233a" stroke="#2b3e60"/>
+    <text x="923" y="779">系统退出</text>
+  </g>
+  <text x="300" y="814" font-size="9.5" fill="#8b98ad">port/bsp_win32 · port/bsp_linux · port/bsp_stm32　（平台判定只在 port/wsn_platform.h）</text>
+
+  <!-- L0 / 硬件 接口 -->
+  <line x1="620" y1="834" x2="620" y2="856" stroke="#5ad1ff" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="634" y="849" font-size="10" fill="#8b98ad">中断 · 总线 · 面板 / 外设接口</text>
+
+  <!-- ================= 硬件 ================= -->
+  <rect x="20" y="858" width="1200" height="42" rx="12" fill="#0e1624" stroke="#1f2d46"/>
+  <text x="104" y="877" font-size="12.5" font-weight="700" fill="#8b98ad">硬件</text>
+  <text x="104" y="893" font-size="9.5" fill="#6f7c92">板级外设</text>
+  <g font-size="10" fill="#a9b6cc" text-anchor="middle" dominant-baseline="central">
+    <rect x="300" y="866" width="120" height="26" rx="7" fill="#141e2e" stroke="#26344c"/>
+    <text x="360" y="879">屏（含 PSRAM）</text>
+    <rect x="430" y="866" width="70" height="26" rx="7" fill="#141e2e" stroke="#26344c"/>
+    <text x="465" y="879">触摸</text>
+    <rect x="510" y="866" width="70" height="26" rx="7" fill="#141e2e" stroke="#26344c"/>
+    <text x="545" y="879">表冠</text>
+    <rect x="590" y="866" width="70" height="26" rx="7" fill="#141e2e" stroke="#26344c"/>
+    <text x="625" y="879">喇叭</text>
+    <rect x="670" y="866" width="120" height="26" rx="7" fill="#141e2e" stroke="#26344c"/>
+    <text x="730" y="879">摄像头 / 视频</text>
+    <rect x="800" y="866" width="90" height="26" rx="7" fill="#141e2e" stroke="#26344c"/>
+    <text x="845" y="879">传感器</text>
+  </g>
+
+  </g>
+</svg>
+<figcaption>图 1 · 产品框架全景：上层只调用下层，事件从设备向上冒泡；产品差异只经 <code>sys_interface.h</code> 注入，硬件差异收在 BDD 设备与 BSP 里。</figcaption>
+</figure>
+
+<div class="stack">
+  <div class="layer l5"><div class="lv">L5</div><div class="name">产品 / 演示<small>app/watch · app/wsndemo · app/test</small></div><div class="desc">填配置、注册主界面 / 页面 / 应用、放素材；不碰内部分层。</div></div>
+  <div class="layer l4"><div class="lv">L4</div><div class="name">系统框架<small>sys_framework/</small></div><div class="desc">主界面链表、一级界面分页器、三个边缘页面、小程序宿主、后台会话、<code>sys</code> JS 对象。</div></div>
+  <div class="layer l3"><div class="lv">L3</div><div class="name">适配层<small>third_party/os_port/{lvgl,js} · port/fs · wsn_services</small></div><div class="desc">LVGL 移植（显示/输入/内存/文件）、JerryScript 移植与绑定、设备文件系统、控制台/RTC/退出服务。</div></div>
+  <div class="layer l2"><div class="lv">L2</div><div class="name">BDD 设备层<small>bdd/bdd_lcd · touch · encoder · speaker · video · sensors</small></div><div class="desc">总线-驱动-设备模型，设备挂在 <code>/vbus/&lt;名字&gt;</code>；只管硬件事实，不做业务。</div></div>
+  <div class="layer l1"><div class="lv">L1</div><div class="name">内核<small>kernel/</small></div><div class="desc">任务与调度、tick、信号量 / 互斥 / 消息队列 / 事件标志 / 异步信号 / 定时器、内存、环形队列、BDD 总线核心、运行时监控。</div></div>
+  <div class="layer l0"><div class="lv">L0</div><div class="name">平台 / BSP<small>port/bsp_win32 · bsp_linux · bsp_stm32</small></div><div class="desc">CPU 临界区与上下文切换、tick 源、任务栈初始化、控制台、RTC、板级初始化。</div></div>
+</div>
+
+<div class="callout">
+  <b>两条硬规则。</b> ①<strong>平台判定只在 <code>port/wsn_platform.h</code></strong>（<code>WSN_PLATFORM_WINDOWS / WSN_PLATFORM_LINUX</code>，
+  裸机两者为 0）；②<strong>与硬件无关的动态内存一律走 <code>wsn_mem_alloc()/wsn_mem_free()</code></strong>，
+  libc <code>malloc</code> 只允许出现在“代替硬件”的地方（模拟 PSRAM、fiber 栈、日志窗口、视频解码线程）。
+</div>
+
+<h4>目录速查</h4>
+<table>
+  <tr><th>目录</th><th>层</th><th>内容</th></tr>
+  <tr><td><code>port/</code></td><td>L0</td><td><code>wsn_port.h/.c</code>（移植层公共接口与任务栈）、<code>wsn_platform.h</code>、<code>wsn_services.*</code>、三个 BSP</td></tr>
+  <tr><td><code>kernel/</code></td><td>L1</td><td><code>inc/wsn_api.h</code> 统一导出；<code>wsn_config.h</code> 是全部开关</td></tr>
+  <tr><td><code>bdd/</code></td><td>L2</td><td>一台设备一个目录；<code>bdd_init_table.h</code> 是注册声明表</td></tr>
+  <tr><td><code>third_party/os_port/lvgl</code></td><td>L3</td><td><code>lv_conf.h</code>、<code>lv_port_display.c</code>、<code>lv_port_mem.c</code>、<code>lv_port_fs.c</code></td></tr>
+  <tr><td><code>third_party/os_port/js</code></td><td>L3</td><td><code>js_hal*</code>、<code>js_engine*</code>、<code>js_bindings*</code>、<code>js_background_service*</code></td></tr>
+  <tr><td><code>sys_framework/</code></td><td>L4</td><td>框架全部内部模块；对外只有 <code>sys_interface.h</code></td></tr>
+  <tr><td><code>app/watch/</code></td><td>L5</td><td>手表产品（主界面、三块边缘页、C 一级页、传感器取值）</td></tr>
+  <tr><td><code>app/wsndemo/</code></td><td>L5</td><td>最小产品（纯色主界面 + 三块纯色边缘页，无应用）</td></tr>
+  <tr><td><code>fs_win32/</code></td><td>数据</td><td>模拟器挂载的“设备卷”：小程序、JS 主界面、<code>home.cfg</code></td></tr>
+</table>
+</section>
+
+<!-- ===================================================================== -->
+<section id="layers">
+<h2>分层总览</h2>
+<p>每层只依赖它下面一层的接口。下图是一层的“提供 / 需要”对照：</p>
+<table>
+  <tr><th>层</th><th>向上一层提供</th><th>向下一层需要</th><th>换平台时要做什么</th></tr>
+  <tr><td>L5 产品</td><td>主界面、页面、应用、素材</td><td><code>sys_interface.h</code></td><td>写一个新的产品目录（见 <a href="#l5-port">L5</a>）</td></tr>
+  <tr><td>L4 框架</td><td><code>sys_interface.h</code>（10 组）</td><td>LVGL、JS 绑定、BDD 设备、<code>fs.h</code>、<code>SYS_HAL</code></td><td>实现 <code>SYS_HAL</code> 8 个函数 + 提供设备（见 <a href="#l4-port">L4</a>）</td></tr>
+  <tr><td>L3 适配</td><td><code>lv_port_*</code>、<code>js_hal_t</code>、<code>fs.h</code></td><td><code>/vbus/lcd</code>、<code>/vbus/touch</code>、内核 API、BSP 服务</td><td>实现显示/输入移植、JS HAL、文件系统后端（见 <a href="#l3-port">L3</a>）</td></tr>
+  <tr><td>L2 设备</td><td><code>bdd_*</code> 头文件 + <code>dev_open/read/write/ioctl/close</code></td><td>内核 BDD 核心、同步原语、堆</td><td>按契约写新驱动（见 <a href="#l2-port">L2</a>）</td></tr>
+  <tr><td>L1 内核</td><td><code>wsn_api.h</code>（任务/同步/内存/timer/BDD/监控）</td><td><code>port/wsn_port.h</code> + <code>cpu.h</code> + 服务</td><td>实现 BSP 接口（见 <a href="#l0-port">L0</a>）</td></tr>
+  <tr><td>L0 BSP</td><td>CPU 与板级原语</td><td>芯片/启动代码</td><td>新 BSP 目录</td></tr>
+</table>
+
+<div class="callout ok">
+  <b>为什么要这样切。</b> LVGL 与 JerryScript 都是单线程的，框架把它们和所有小程序放进<strong>同一个任务</strong>里跑，
+  整个 GUI / 脚本 / 输入链路<strong>不需要任何锁</strong>，事件顺序完全确定。其余任务（idle、task0、btm、monitor、
+  以及板上的驱动任务）只做与 UI 无关的管道。
+</div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="l0">
+<h2>L0 平台 / BSP <span class="tag">port/</span></h2>
+
+<p>BSP 只提供“这台机器能做什么”，不含任何业务。现有三套：</p>
+<table>
+  <tr><th>BSP</th><th>上下文切换</th><th>tick 源</th><th>说明</th></tr>
+  <tr><td><code>port/bsp_win32/</code> <span class="badge win">Windows</span></td><td>Win32 Fiber（<code>SwitchToFiber</code>）</td><td>优先队列定时器 + QPC 墙钟</td><td>模拟器；LCD/触摸/编码器等走 BDD</td></tr>
+  <tr><td><code>port/bsp_linux/</code> <span class="badge lin">Linux</span></td><td><code>ucontext</code>（swapcontext/setcontext）</td><td><code>SIGALRM</code> + <code>setitimer</code></td><td>模拟器；静态数组当任务栈，栈水位可测</td></tr>
+  <tr><td><code>port/bsp_stm32/</code> <span class="badge stm">STM32F10x</span></td><td>PendSV（Keil <code>os_cpu_a.asm</code> / GCC <code>os_cpu_a.S</code>）</td><td>SysTick（1 ms）</td><td>裸机参考；板级外设在 <code>board.h</code></td></tr>
+</table>
+
+<h3 id="l0-if">接口</h3>
+<p>移植层公共头 <code>port/wsn_port.h</code> 只做两件事：把 <code>cpu.h</code> 的 CPU 原语映射成内核要的宏，
+   以及声明任务栈和板级设备表。</p>
+
+<table>
+  <tr><th>内核需要的符号</th><th>来源</th><th>语义</th></tr>
+  <tr><td><code>port_sr_save()</code> / <code>port_sr_restore(sr)</code></td><td><code>cpu_sr_save/restore</code></td><td>进入/退出临界区，返回调用前是否开着中断</td></tr>
+  <tr><td><code>port_disable_irqs()</code> / <code>port_enable_irqs()</code></td><td><code>cpu_*</code></td><td>无条件关/开中断</td></tr>
+  <tr><td><code>port_first_switch()</code></td><td><code>cpu_first_switch</code></td><td>启动第一个任务（从 idle 开始）</td></tr>
+  <tr><td><code>port_context_switch()</code></td><td><code>cpu_context_switch</code></td><td>任务里发起切换：保存到 <code>wsn_highest_tcb</code>，载入 <code>wsn_active_tcb</code></td></tr>
+  <tr><td><code>port_int_exit_switch()</code></td><td><code>cpu_int_exit_switch</code></td><td>中断退出时切换到最高优先级任务</td></tr>
+  <tr><td><code>port_systick_irq_enable/disable(n)</code></td><td><code>cpu_*</code></td><td>开始/停止 tick</td></tr>
+  <tr><td><code>port_stack_init(base, units, entry, tcb)</code></td><td><code>port/wsn_port.c</code></td><td>建任务栈并返回栈指针；同时把栈上下界写进 TCB（供监控测水位）</td></tr>
+  <tr><td><code>port_bdd_init()</code></td><td><code>port/wsn_port.c</code></td><td>板级设备表：注册这块板上的所有 BDD 设备</td></tr>
+</table>
+
+<p><code>cpu.h</code> 还必须给出：<code>OS_MSEC_PER_SYSTICK</code> 与 <code>SEC2TICKS / MSEC2TICKS / TICKS2MSEC</code>、
+   <code>cpu_printf</code>、<code>bsp_init()</code>、<code>cpu_systick_irq_enable/disable()</code>；
+   BDD 中断模式下还有 <code>irq_enable/disable()</code>。</p>
+
+<p>平台服务（<code>port/wsn_services.h</code>，弱符号兜底，BSP 可覆盖）：</p>
+<table>
+  <tr><th>函数</th><th>要求</th></tr>
+  <tr><td><code>wsn_console_write(data, len)</code> / <code>wsn_console_flush()</code></td><td>UART / RTT / stdout；不加额外换行</td></tr>
+  <tr><td><code>wsn_get_unix_msec()</code></td><td>墙钟（无 RTC 返回 0）</td></tr>
+  <tr><td><code>wsn_get_tz_offset_min()</code></td><td>东经为正，分钟</td></tr>
+  <tr><td><code>wsn_system_exit(code)</code></td><td>模拟器退出；裸机复位/停机；不返回</td></tr>
+</table>
+
+<h3 id="l0-port">移植说明（新板卡）</h3>
+
+<ol>
+  <li><strong>建目录</strong> <code>port/bsp_&lt;board&gt;/</code>，至少包含 <code>cpu.h</code> 与 <code>cpu_init.c</code>；
+      <code>cpu.h</code> 只放 CPU 接口，<strong>不要</strong>把芯片/板级头文件塞进去（看 <code>bsp_stm32/cpu.h</code> 与 <code>board.h</code> 的拆法）。</li>
+  <li><strong>上下文切换</strong>：实现 <code>cpu_first_switch</code> / <code>cpu_context_switch</code> /
+      <code>cpu_sr_save</code> / <code>cpu_sr_restore</code>。约定：TCB 第一个字段是 <code>p_task_stack</code>；
+      任务上下文保存到 <code>wsn_highest_tcb</code>，然后载入 <code>wsn_active_tcb</code>。</li>
+  <li><strong>初始栈帧</strong>：<code>port_stack_init()</code> 的平台分支负责构造“第一次切进去”的现场
+      （Cortex-M：xPSR/PC/LR/R12/R0-R3/R4-R11；Linux：<code>ucontext</code>；Win32：Fiber）。
+      如果新平台自己管栈，也在这一分支里做。</li>
+  <li><strong>tick</strong>：1 ms（<code>OS_MSEC_PER_SYSTICK</code>）中断里调 <code>systick_process()</code>
+      （或中断模式下调 <code>port_irq_process(SYSTICK_IRQ)</code>）。</li>
+  <li><strong>临界区</strong>：必须能挡住 tick，且可嵌套；“保存/恢复”要返回调用前的中断状态。</li>
+  <li><strong>栈水位</strong>：实现/保留 <code>port_stack_paint()</code> 语义（<code>WSN_STACK_PATTERN</code> 填充，
+      扫描最深处得到峰值），运行时监控才有意义。</li>
+  <li><strong>板级设备</strong>：在 <code>port_bdd_init()</code> 里注册本板的 BDD 设备（LCD、触摸、编码器……）。</li>
+  <li><strong>平台判定与配置</strong>：<code>_WSN_64</code> 与 <code>GCC_EMULATE</code> 已按目标自动判定
+      （有宿主 → 1；裸机 → 0），必要时命令行 <code>-D</code> 覆盖。</li>
+  <li><strong>文件系统</strong>：实现一个 <code>fs_backend_t</code>（FatFs 模板见
+      <code>port/fs/fs_backend_fatfs_example.c</code>），并在 <code>port_fatfs_init()</code> 里挂载。</li>
+</ol>
+
+<pre><span class="c">/* 内核要的接口（bsp_linux/cpu.h 的形态，可照抄） */</span>
+<span class="k">extern</span> CPU_SR cpu_sr_save(<span class="k">void</span>);
+<span class="k">extern void</span> cpu_sr_restore(CPU_SR sr);
+<span class="k">extern void</span> cpu_first_switch(<span class="k">void</span>);
+<span class="k">extern void</span> cpu_context_switch(<span class="k">void</span>);
+<span class="k">extern void</span> cpu_enable_irqs(<span class="k">void</span>);
+<span class="k">extern void</span> cpu_disable_irqs(<span class="k">void</span>);
+<span class="k">extern void</span> bsp_init(<span class="k">void</span>);
+<span class="k">extern void</span> cpu_systick_irq_enable(<span class="k">unsigned char</span> irq);
+<span class="k">extern void</span> cpu_systick_irq_disable(<span class="k">unsigned char</span> irq);
+</pre>
+
+<div class="callout warn">
+  <b>STM32 参考树现状。</b> 接口已按当前内核补齐并用 <code>arm-none-eabi-gcc</code> 做过编译验证，
+  但仓库里没有 ST 的 <code>stm32f10x.h</code>、启动文件和链接脚本——出一份固件还需要把标准外设库补进来。
+  Keil 用 <code>os_cpu_a.asm</code>，GCC 用 <code>os_cpu_a.S</code>（两者语义一致）。
+</div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="l1">
+<h2>L1 内核 <span class="tag">kernel/</span></h2>
+
+<p>可抢占、可配时间片的微内核；所有能力通过 <code>kernel/inc/wsn_api.h</code>（→ <code>wsn_internal.h</code>）一次性导出。
+   开关都在 <code>kernel/inc/wsn_config.h</code>。</p>
+
+<h3 id="l1-if">接口</h3>
+<table>
+  <tr><th>模块</th><th>头文件</th><th>主要接口</th></tr>
+  <tr><td>任务与调度</td><td><code>wsn_task.h</code> / <code>wsn_sched.h</code></td><td><code>wsn_task_create</code>、<code>wsn_task_delete</code>、<code>wsn_sleep</code>、<code>wsn_yield</code>、<code>wsn_task_sched</code>、优先级/时间片</td></tr>
+  <tr><td>信号量 / 互斥</td><td><code>wsn_sem.h</code> / <code>wsn_mutex.h</code></td><td><code>wsn_semaphore_init/get/put</code>、<code>wsn_mutex_init/get/put</code>（继承 / 天花板策略）</td></tr>
+  <tr><td>消息队列</td><td><code>wsn_msg_queue.h</code></td><td><code>wsn_msg_queue_init/send/recv</code>、优先级消息、阻塞超时</td></tr>
+  <tr><td>事件标志 / 异步信号</td><td><code>wsn_event_flags.h</code> / <code>wsn_signal.h</code></td><td>置/清/等待标志；<code>wsn_signal_send</code> 触发 task0 里的信号处理</td></tr>
+  <tr><td>软件定时器</td><td><code>wsn_timer.h</code></td><td><code>wsn_timer_init/register/unregister</code>，单次/周期</td></tr>
+  <tr><td>内存</td><td><code>wsn_mem.h</code></td><td><code>wsn_mem_alloc(size)</code> / <code>wsn_mem_free(&amp;p)</code>，best-fit + 块链表，池大小 <code>CONFIG_MEM_SIZE</code></td></tr>
+  <tr><td>环形队列</td><td><code>wsn_circle_queue.h</code></td><td><code>circle_queue_init/push/pop</code>、<code>cqueue_is_full/empty</code></td></tr>
+  <tr><td>BDD 总线核心</td><td><code>wsn_bdd.h</code></td><td><code>wsn_drv_init/register</code>、<code>wsn_dev_init/register</code>、<code>wsn_ops_init</code>；使用侧 <code>dev_open/read/write/ioctl/close</code></td></tr>
+  <tr><td>监控</td><td><code>wsn_monitor.h</code></td><td>每 10 s 打印任务栈峰值 / CPU / 堆（<code>CONFIG_TASK_MONITOR</code>）</td></tr>
+  <tr><td>时钟 / tick</td><td><code>wsn_tick.h</code></td><td><code>wsn_get_msec()</code>、<code>wsn_sleep(ticks)</code>、<code>MSEC2TICKS</code></td></tr>
+</table>
+
+<h3 id="l1-port">移植 / 配置</h3>
+<p>内核本身不直接碰硬件，它只要求 BSP 提供 <a href="#l0-if">L0 接口</a>。移植时常改的配置：</p>
+<ul>
+  <li><code>CONFIG_MEM_SIZE</code>：内核堆池大小（裸机默认 10 KB，跑框架要改成 ≥ 1 MB）；</li>
+  <li><code>CONFIG_*</code>：按需裁剪 <code>CONFIG_LVGL</code>、<code>CONFIG_JS</code>、<code>CONFIG_FS</code>、
+      <code>CONFIG_SEMAPHORE</code>、<code>CONFIG_TIMER</code>、<code>CONFIG_BDD_PATTERN</code>、<code>CONFIG_TASK_MONITOR</code>……</li>
+  <li><code>CONFIG_IDLE/MONITOR/INT_BTM/TASK0_STACK_SIZE</code>：内核自带任务的栈（模拟器分支与裸机分支分开）。</li>
+</ul>
+<div class="callout">
+  <b>任务栈怎么量。</b> 用 <code>[mon]</code> 报告里每个任务的 <code>peak/size</code> 反推，按峰值留 2–3 倍；
+  框架任务要跑 LVGL + JS，留足余量。模拟器上栈是 BSP 自己分配的（fiber/ucontext），裸机上就是调用方给的静态数组。
+</div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="l2">
+<h2>L2 BDD 设备层 <span class="tag">bdd/</span></h2>
+
+<p>BDD = Bus–Driver–Device：驱动注册到总线 <code>/vbus</code>，设备按名字绑定，使用者只拿
+   <code>/vbus/&lt;名字&gt;</code> 路径和一组薄封装，看不到 ioctl 号、Win32 或寄存器。</p>
+
+<h3 id="l2-if">设备契约（现有设备）</h3>
+<table>
+  <tr><th>设备</th><th>路径</th><th>头文件</th><th>主要接口</th></tr>
+  <tr><td>显示面板</td><td><code>/vbus/lcd</code></td><td><code>bdd/bdd_lcd/bdd_lcd.h</code></td><td><code>bdd_lcd_open/close/init/info/fb/flush</code>、PSRAM 模拟：<code>psram/psram_alloc/psram_reset</code>、<code>request_close/closed</code></td></tr>
+  <tr><td>触摸 + 键盘</td><td><code>/vbus/touch</code></td><td><code>bdd/bdd_touch/bdd_touch.h</code></td><td><code>bdd_touch_open/close/read/pending/drain</code>；样本注入 <code>feed_pointer/feed_key/feed_text</code>（ISR 安全环）</td></tr>
+  <tr><td>旋转编码器</td><td><code>/vbus/encoder</code></td><td><code>bdd/bdd_encoder/bdd_encoder.h</code></td><td><code>bdd_encoder_open/close/read/pending/drain</code>；注入 <code>feed_rotate/feed_button/feed_wheel</code>；事件含 <code>ROTATE/DOWN/UP/CLICK/DOUBLE/LONG</code></td></tr>
+  <tr><td>扬声器</td><td><code>/vbus/speaker</code></td><td><code>bdd/bdd_speaker/bdd_speaker.h</code></td><td><code>bdd_spk_open/close/set_volume/tone/play/play_loop/seek/stop/busy/set_format/write/queue</code></td></tr>
+  <tr><td>视频解码</td><td><code>/vbus/video</code></td><td><code>bdd/bdd_video/bdd_video.h</code></td><td><code>bdd_vid_open/close/box/load/info/play/pause/seek/stop/unload/status/grab/audio</code></td></tr>
+  <tr><td>人体传感器</td><td><code>/vbus/sensors</code></td><td><code>bdd/bdd_sensors/bdd_sensors.h</code></td><td><code>bdd_sensors_open/close/read</code>（一份快照：心率、血氧、步数、电量……）</td></tr>
+</table>
+
+<p>所有设备遵循同一形状：<code>O_RDONLY</code>/<code>O_RDWR</code> <strong>独占打开</strong>；
+   <code>dev_read()</code> 没有“空队列”错误码，处理函数总是返回 0，用事件里的 <code>valid</code> 表示有没有数据。</p>
+
+<p><code>/vbus/lcd</code> 的帧缓冲格式由 <code>CONFIG_LCD_COLOR_DEPTH</code> 选择：
+   16 = RGB565（默认，2 字节/像素），32 = ARGB8888（4 字节/像素）。
+   设备报告的 <code>stride</code> 已按 4 字节对齐、可能带行尾填充，上层一律按
+   <code>stride / bits_per_pixel</code> 搬运，不要假设 <code>width*height*BPP</code>。</p>
+
+<h3 id="l2-port">新增一台设备（移植 / 板级驱动）</h3>
+<ol>
+  <li>建目录 <code>bdd/bdd_&lt;name&gt;/</code>，写 <code>bdd_&lt;name&gt;.h</code>：路径/名称、ioctl 号、事件结构、<code>bdd_*()</code> 封装、注入点。</li>
+  <li>实现 <code>open/close/read/write/ioctl</code> 五个回调，用 <code>wsn_ops_init()</code> 挂上；
+      设备和驱动用 <code>wsn_dev_init/wsn_dev_register</code>、<code>wsn_drv_init/wsn_drv_register</code> 注册到 <code>/vbus</code>。</li>
+  <li>生产者与消费者分圈：中断/窗口过程只写环形队列（无锁 SPSC），业务在读取侧做。
+      参考 <code>bdd_touch_win32.c</code> 与 <code>bdd_encoder_win32.c</code>。</li>
+  <li>在 <code>bdd/bdd_init_table.h</code> 声明 <code>bdd_&lt;name&gt;_register()</code>，在 <code>port_bdd_init()</code> 里调用；
+      没有该硬件的平台文件里给空实现，保证任何平台都能编译。</li>
+  <li>把新的 BDD 源文件加进构建（Windows 模拟器：<code>Makefile.mingw</code> 的 <code>SRCS/INCDIRS</code>；裸机：加进自己的工程）。</li>
+</ol>
+
+<p>把这条流程连同“脚本怎么调用”完整走一遍：见 <a href="#case">接入实战：两台虚拟设备 → JS 小程序</a>。</p>
+
+<pre><span class="c">/* 设备注册的固定套路（任何一台设备都一样） */</span>
+wsn_drv_init(&amp;drv, TYPE_ONLY_ONCE, install, uninstall, (WSN_U8 *)<span class="s">"encoder"</span>);
+wsn_drv_register(&amp;drv, (WSN_U8 *)<span class="s">"/vbus"</span>);
+wsn_dev_init(&amp;dev, (WSN_U8 *)<span class="s">"encoder"</span>, ~0, WSN_NULL);
+wsn_ops_init(&amp;ops, open, close, read, WSN_NULL, ioctl);
+wsn_dev_register(&amp;dev, &amp;ops, (WSN_U8 *)<span class="s">"/vbus"</span>);
+</pre>
+</section>
+
+<!-- ===================================================================== -->
+<section id="l3">
+<h2>L3 适配层 <span class="tag">third_party/os_port · port/fs · wsn_services</span></h2>
+
+<p>把三样第三方/平台服务接到 wsnOS 上：LVGL、JerryScript、设备文件系统。它们都<strong>只依赖内核接口</strong>，
+   不含任何产品逻辑。</p>
+
+<h3 id="l3-lvgl">LVGL 移植（显示 / 输入 / 内存 / 文件）</h3>
+<table>
+  <tr><th>文件</th><th>作用</th></tr>
+  <tr><td><code>lv_conf.h</code></td><td>LVGL 裁剪；<code>LV_USE_STDLIB_MALLOC = LV_STDLIB_CUSTOM</code>，内存交给 <code>lv_port_mem.c</code></td></tr>
+  <tr><td><code>lv_port_display.c</code></td><td>打开 <code>/vbus/lcd</code> 与 <code>/vbus/touch</code>，建 display/indev；flush 调 <code>bdd_lcd_flush</code>；绘制缓冲优先放面板 PSRAM</td></tr>
+  <tr><td><code>lv_port_mem.c</code></td><td>LVGL 的 malloc/free → <code>wsn_mem_alloc/free</code>（内核堆）</td></tr>
+  <tr><td><code>lv_port_fs.c</code></td><td>注册 LVGL 的 <code>A:</code> 盘，文件走 <code>fs.h</code></td></tr>
+  <tr><td><code>lv_port.h</code></td><td>对外接口：<code>lv_port_set_resolution/title</code>、<code>lv_port_display_init</code>、<code>lv_port_display_closed</code>、<code>lv_port_pointer</code>、按下点/拖动判定</td></tr>
+</table>
+<p>移植到另一块屏：实现同样契约的 <code>/vbus/lcd</code>（INIT / FB / FLUSH / PSRAM）和 <code>/vbus/touch</code>，
+   <code>lv_port_display.c</code> 与所有调用方都不用改。触摸/按键/文本样本一律从 touch 设备来。</p>
+<p>像素格式由 <code>CONFIG_LCD_COLOR_DEPTH</code> 选择（默认 16 = RGB565）：16 位时帧缓冲 2 字节/像素、
+   LVGL <code>LV_COLOR_FORMAT_DEFAULT = RGB565</code>；32 位时 ARGB8888。两者共用同一套 flush 和 BDD 契约，
+   驱动按各自的 <code>stride</code>（4 字节对齐、可能带行尾填充）搬运。</p>
+
+<h3 id="l3-js">JavaScript 移植（JerryScript）</h3>
+<table>
+  <tr><th>文件</th><th>作用</th></tr>
+  <tr><td><code>js_hal.h</code> / <code>js_hal_pc.c</code></td><td>HAL 表：<code>write</code>、<code>sleep_ms</code>、<code>uptime_ms</code>、<code>unix_time_ms</code>、<code>local_tza_min</code>、<code>mem_alloc/free</code>。PC 版全部转调 <code>wsn_*</code></td></tr>
+  <tr><td><code>js_engine.*</code></td><td>一个引擎实例、看门狗（wall clock）、停止请求、每脚本 owner</td></tr>
+  <tr><td><code>js_bindings*.c</code></td><td><code>lv.*</code>（控件/事件）、<code>os.*</code>（console/uptime/sleep/audio/video）</td></tr>
+  <tr><td><code>js_background_service.*</code></td><td>常驻小程序：槽位、帧调度、前后台、音频仲裁</td></tr>
+  <tr><td><code>js_app.*</code></td><td>从设备文件系统加载脚本</td></tr>
+</table>
+<p>移植要点：<code>JERRY_GLOBAL_HEAP_SIZE</code>（KB，静态池，决定脚本能占多少）；
+   <code>uptime_ms</code> 必须在脚本死循环时也继续走（否则看门狗不响）；HAL 模板见
+   <code>js_hal_mcu_example.c</code>。</p>
+
+<h3 id="l3-fs">设备文件系统</h3>
+<pre><span class="c">/* port/fs/fs.h —— 与后端无关的唯一接口 */</span>
+fs_mount(root) / fs_unmount() / fs_is_mounted() / fs_root()
+fs_exists(path)
+fs_read_file(path, &amp;buf, &amp;len) / fs_write_file(path, data, len) / fs_free(buf)
+fs_list(dir, entries, max)          <span class="c">/* 按名字排序 */</span>
+</pre>
+<p>PC 后端把卷映射到仓库里的 <code>fs_win32/</code>；MCU 用 FatFs（模板
+   <code>fs_backend_fatfs_example.c</code>，实现 <code>fs_backend_t</code> 的 8 个函数即可）。</p>
+
+<h3 id="l3-port">移植说明</h3>
+<ul class="check">
+  <li>提供 <code>/vbus/lcd</code>：INIT、帧缓冲（或分段）、FLUSH、可选 PSRAM；</li>
+  <li>提供 <code>/vbus/touch</code>：指针 / 按键 / 文本样本，队列由驱动侧保证不丢最新的抬起；</li>
+  <li>LVGL 内存走内核堆（<code>lv_port_mem.c</code>），不要给 LVGL 单独的 libc 堆；</li>
+  <li>JS 可选：实现 <code>js_hal_t</code>，设置 <code>JERRY_GLOBAL_HEAP_SIZE</code>，接上 <code>os.sleep/os.uptime</code>；</li>
+  <li>文件系统：实现一个 <code>fs_backend_t</code> 并在启动时挂载；</li>
+  <li>构建开关：<code>make -f Makefile.mingw LVGL=1 JS=1 GIF=1</code>（或 <code>make</code> 走 Linux 版）。</li>
+</ul>
+</section>
+
+<!-- ===================================================================== -->
+<section id="l4">
+<h2>L4 系统框架 <span class="tag">sys_framework/</span></h2>
+
+<p>框架是与产品无关的 UI/交互层：主界面链表、一级界面分页器、三个边缘页面槽位、小程序宿主、后台会话、
+   <code>sys</code> 宿主对象。它只通过 <code>sys_interface.h</code> 与产品发生关系。</p>
+
+<h3 id="l4-if">公共接口（<code>sys_interface.h</code>，10 组）</h3>
+<table>
+  <tr><th>组</th><th>内容</th></tr>
+  <tr><td>1 启动</td><td><code>sys_framework_config_t</code>（标题/尺寸/圆方/任务/路径/防抖）、<code>sys_framework_run()</code></td></tr>
+  <tr><td>2 主界面</td><td><code>sys_home_t</code>（C/JS）、<code>sys_home_register()</code>、<code>sys_home_index_dir()</code>、<code>sys_home_first()</code></td></tr>
+  <tr><td>3 页面槽位</td><td><code>sys_page_t</code>（C 或 APP）、<code>sys_page_register()</code>、<code>sys_page_set_return()</code></td></tr>
+  <tr><td>4 控件工具集</td><td>调色板、<code>sys_ui_panel/label/text/button/image/gif</code>、<code>sys_ui_on_touch()</code>、<code>sys_ui_encoder_scroll()</code>、<code>sys_ui_toast()</code></td></tr>
+  <tr><td>5 小程序</td><td><code>sys_apps_scan/run/run_page</code>、<code>sys_app_t</code>、manifest 字段</td></tr>
+  <tr><td>6 后台会话</td><td><code>sys_sessions_count/at</code>、<code>sys_bg_session_t</code></td></tr>
+  <tr><td>7 一级界面</td><td><code>sys_deck_*</code>：链表、增删调序、候选、<code>home.cfg</code> 持久化</td></tr>
+  <tr><td>8 时间</td><td><code>sys_time_now/tick</code></td></tr>
+  <tr><td>9 脚本值</td><td><code>sys_bindings_add_number()</code>：产品自己的 <code>sys.&lt;name&gt;()</code></td></tr>
+  <tr><td>10 移植层</td><td><code>sys_os_hal_t</code>（<code>SYS_HAL</code>）：now/sleep/log/flush/unix/tz/exit/task_start</td></tr>
+</table>
+
+<h4>内部模块</h4>
+<table>
+  <tr><th>模块</th><th>职责</th></tr>
+  <tr><td><code>sys_framework.c</code></td><td>框架任务、主循环、编码器入口、启动分发</td></tr>
+  <tr><td><code>sys_ui.c</code></td><td>屏幕/视图、边缘页面、手势路由、控件包、应用宿主、编码器框架层</td></tr>
+  <tr><td><code>sys_pager.c</code></td><td>一级界面分页器：环形槽位、跟手、落点、预加载</td></tr>
+  <tr><td><code>sys_edge.c</code> / <code>sys_overlay.c</code></td><td>边缘页面的滑入滑出；toast / 对话框</td></tr>
+  <tr><td><code>sys_input.c</code></td><td>触摸归属状态机（应用优先，滚动容器判据）</td></tr>
+  <tr><td><code>sys_page.c</code> / <code>sys_home.c</code> / <code>sys_deck.c</code></td><td>页面注册表、主界面链表、一级界面链表与持久化</td></tr>
+  <tr><td><code>sys_apps.c</code> / <code>sys_sessions.c</code></td><td>小程序扫描/运行/回收；后台会话与音频仲裁</td></tr>
+  <tr><td><code>sys_bindings.c</code> / <code>sys_time.c</code> / <code>sys_encoder.c</code></td><td><code>sys</code> 对象、时钟、编码器设备适配与反向防抖</td></tr>
+  <tr><td><code>sys_os_hal.c</code></td><td>对外唯一的移植层表（8 个函数）</td></tr>
+</table>
+
+<h3 id="l4-input">输入模型</h3>
+<p><strong>触摸</strong>只有一条规则：从按下点所在的控件开始，沿父链<strong>逐层向外</strong>调用回调；返回
+  <code>false</code>（0）表示“归我，到此为止”，返回 <code>true</code> 表示“交还外层”。谁都没表态时，
+  再看手指下面的<strong>滚动容器</strong>能不能朝这个方向滚；滚到头就归框架（翻页 / 拉页面）。
+  一根手指的归属只判一次，中途不换主人。</p>
+
+<p><strong>编码器（表冠）</strong>同样的约定：当前页面（小程序 → C 页面 / 主界面 → 框架）返回 <code>true</code>
+  就继续冒泡。框架接住的转动 = 左右切换一级界面；列表 / 长页用
+  <code>sys_ui_encoder_scroll(scroll, detents, stepPx, reverse)</code> 或脚本的
+  <code>lv.scroll_step(h, detents[, stepPx[, reverse]])</code> 滚动（有界 + 缓停），步进与方向由页面自选。
+  转动还带一层<strong>反向防抖</strong>：产品在配置里给窗口 <code>encoder_debounce_ms</code>，
+  顺着转时蹦出来的反向一格在窗口内直接丢弃。</p>
+
+<h3 id="l4-port">接入 / 移植说明</h3>
+<ol>
+  <li><strong>实现 <code>SYS_HAL</code></strong>（<code>sys_os_hal_t</code>）：now_ms、sleep_ms、log、console_flush、
+      unix_ms、tz_offset_min、system_exit、task_start —— 内核与 BSP 已经在，通常只需把现成的
+      <code>sys_os_hal.c</code> 编进来。</li>
+  <li><strong>提供设备</strong>：<code>/vbus/lcd</code>、<code>/vbus/touch</code> 必需；
+      <code>/vbus/encoder</code>、<code>/vbus/speaker</code>、<code>/vbus/video</code>、<code>/vbus/sensors</code> 按产品取舍。</li>
+  <li><strong>填配置</strong>：标题、面板尺寸、圆/方、任务名与栈、<code>apps_dir</code>/<code>home_cfg</code>、
+      编码器防抖。<code>0</code> 表示用框架默认值。</li>
+  <li><strong>注册内容</strong>：<code>sys_home_register()</code>（至少一个）、<code>sys_page_register()</code>（三块可选）、
+      产品脚本值 <code>sys_bindings_add_number()</code>。</li>
+  <li><strong>启动</strong>：<code>sys_framework_run(&amp;cfg)</code> —— 它创建框架任务，此后 LVGL/JS/输入全在里面跑。</li>
+</ol>
+
+<pre><span class="c">/* 一个产品最少要做的三件事（app/wsndemo/wsndemo.c） */</span>
+(<span class="k">void</span>)sys_home_register(&amp;g_demo_home);                      <span class="c">/* 主界面 */</span>
+(<span class="k">void</span>)sys_page_register(SYS_PAGE_EDGE_LEFT, &amp;g_edge_left);  <span class="c">/* 边缘页 */</span>
+sys_framework_run(&amp;g_cfg);                                 <span class="c">/* 交给框架 */</span>
+</pre>
+</section>
+
+<!-- ===================================================================== -->
+<section id="l5">
+<h2>L5 产品 <span class="tag">app/</span></h2>
+
+<p>产品只做“填配置 + 注册 + 放素材”，不碰框架内部。两个现有产品：</p>
+
+<h3 id="l5-watch">watch —— 完整手表</h3>
+<table>
+  <tr><th>文件</th><th>内容</th></tr>
+  <tr><td><code>watch.c/.h</code></td><td>466×466 圆屏配置、注册 3 个 C 主界面 + 3 块边缘页 + 2 个 C 一级页 + 8 个传感器取值</td></tr>
+  <tr><td><code>faces/home_*.c</code></td><td>时钟 / 健康 / 日历（C 主界面）</td></tr>
+  <tr><td><code>mini_apps.c</code> <code>messages.c</code> <code>control_center.c</code></td><td>左 / 下 / 上三块边缘页面</td></tr>
+  <tr><td><code>deck_apps.c</code> <code>deck_long_page.c</code></td><td>C 一级页面：计时器、长页（表冠步进）</td></tr>
+  <tr><td><code>watch_sensors.c</code></td><td>打开 <code>/vbus/sensors</code>，把 8 个值注册成 <code>sys.hr()</code> 等</td></tr>
+  <tr><td><code>fs_win32/watch/apps/*</code></td><td>9 个 JS 小程序（微信、地图、音乐、视频……），manifest 头 + <code>res/logo.png</code></td></tr>
+  <tr><td><code>fs_win32/watch/faces/*</code></td><td>JS 主界面脚本（索引目录）</td></tr>
+</table>
+
+<h3 id="l5-wsndemo">wsndemo —— 最小产品</h3>
+<p>没有应用：主界面和左 / 下 / 上三块边缘页各是一块纯色 + 一行标题
+   （<code>wsnOS demo 框架</code> / <code>左边缘界面</code> …）。
+   <code>apps_dir</code> 与 <code>home_cfg</code> 指向不存在的目录，所以是 0 个小程序、0 个一级页面。
+   它是验证框架本身（翻页、拉页面、返回）的最干净样板。</p>
+
+<h3 id="l5-port">新产品接入说明</h3>
+<ol>
+  <li>建目录 <code>app/&lt;product&gt;/</code>，写 <code>&lt;product&gt;.c/.h</code>：配置结构 + 注册 + 入口函数。</li>
+  <li>在 <code>app/wsn_test.h</code> 声明入口，在 <code>app/main.c</code> 的演示表里加一行（<code>wsnOS.exe &lt;name&gt;</code>）。</li>
+  <li>在 <code>Makefile.mingw</code> 的 <code>INCDIRS/SRCS</code> 加上产品目录。</li>
+  <li>素材放 <code>fs_win32/&lt;product&gt;/</code>：<code>apps/</code> 小程序、<code>faces/</code> JS 主界面、<code>home.cfg</code>。</li>
+  <li>可选：注册 C 主界面 / C 一级页面 / 三块页面 / 传感器取值；小程序按 manifest 自动发现，无需编译。</li>
+</ol>
+</section>
+
+<!-- ===================================================================== -->
+<section id="case">
+<h2>接入实战：两台虚拟设备 → JS 小程序 <span class="tag">端到端案例</span></h2>
+
+<p>前面每层单独讲接口，这一节把它们串成一条线：给 watch 加两台虚拟设备——
+一个只读的环境光传感器 <code>/vbus/vlight</code>，一个只写的状态灯 <code>/vbus/vled</code>——
+再写一个 <code>mood</code> 小程序，读光照、按光照调灯色。两台设备覆盖了
+<strong>传感器（读）</strong>和<strong>执行器（写）</strong>两种形态，代码按现有 BDD / 绑定形态给出，
+是落地时的骨架（当前构建还没有这两个设备）。</p>
+
+<pre>mood/main.js
+  ├─ os.env.lux() ──► js_bindings_env.c ──bdd_vlight_read()──► /vbus/vlight
+  └─ os.led.set() ──► js_bindings_env.c ──bdd_vled_write()──► /vbus/vled
+                              │
+                    驱动 + 设备对象（每台设备一个目录）
+                              │
+              模拟器：合成读数 / 打印    硬件：ADC、PWM 注册同一份契约</pre>
+
+<div class="callout">
+  <b>为什么走 <code>os.*</code>，不都塞进 <code>sys.*</code>？</b>
+  <code>os.*</code> 是<strong>系统级设备能力</strong>（先例：<code>os.audio</code>、<code>os.video</code>），
+  所有脚本都能用，绑定文件是设备与脚本之间唯一的翻译点；
+  <code>sys.*</code> 是<strong>产品自己的只读值</strong>——watch 在启动时用
+  <code>sys_bindings_add_number()</code> 把心率、电量等 8 个值注册成 <code>sys.hr()</code>，
+  别的产品没有这些名字。案例里的“环境光 + 指示灯”是通用附件，所以走 <code>os.*</code>；
+  如果只是某块表自己的读数，走 <code>sys.*</code> 更合适。
+</div>
+
+<h3 id="case-design">案例设计</h3>
+<table>
+  <tr><th></th><th><code>vlight</code> 环境光</th><th><code>vled</code> 状态灯</th></tr>
+  <tr><td>设备路径</td><td><code>/vbus/vlight</code></td><td><code>/vbus/vled</code></td></tr>
+  <tr><td>打开模式</td><td><code>O_RDONLY</code>（独占）</td><td><code>O_WRONLY</code>（独占）</td></tr>
+  <tr><td>数据契约</td><td><code>read</code> 一份 <code>{valid, lux, ts_ms}</code></td><td><code>write</code> 一份 <code>{r,g,b,on}</code>；ioctl 取回状态</td></tr>
+  <tr><td>模拟器实现</td><td>读取时按毫秒合成 0–1000 lx（像编码器在 read 里算手势）</td><td>保存 RGB 并打印到控制台</td></tr>
+  <tr><td>真实硬件落点</td><td>光感 ADC / 中断把样本写进环形队列</td><td>PWM / 灯驱，write 排队给 DMA</td></tr>
+  <tr><td>JS 入口</td><td><code>os.env.lux()</code></td><td><code>os.led.set(r,g,b)</code></td></tr>
+</table>
+
+<p>两台设备互不引用；小程序把它们组合起来。每台设备自己的 ioctl 号空间互不影响，
+设备层也完全不知道 <code>os.env</code> 或 <code>mood</code> 的存在。</p>
+
+<h3 id="case-bdd">1. 定契约：先写两个头文件</h3>
+<p>头文件是设备对上层唯一可见的东西：路径、名字、结构体、ioctl、薄封装。
+   里面只能出现 <code>wsn_type.h</code> / <code>wsn_bdd.h</code>，<strong>不许</strong> include LVGL、JS 或任何产品头。</p>
+
+<pre>/* bdd/bdd_vlight/bdd_vlight.h */
+#include "wsn_type.h"
+#include "wsn_bdd.h"
+
+#define BDD_VLIGHT_PATH           "/vbus/vlight"
+#define BDD_VLIGHT_NAME           "vlight"
+#define BDD_VLIGHT_IOCTL_PENDING  0x0001u    /* WSN_U32 *：已排队样本数 */
+
+typedef struct {
+    WSN_U32 valid;      /* 1 = 本槽有样本 */
+    WSN_U32 lux;        /* 0..2000 lx    */
+    WSN_U32 ts_ms;      /* 采样时刻      */
+} bdd_vlight_sample_t;
+
+void       bdd_vlight_register(void);
+WSN_ERR_NO bdd_vlight_open(DEV_OPEN_ID *fid);
+WSN_ERR_NO bdd_vlight_close(DEV_OPEN_ID fid);
+WSN_U32    bdd_vlight_read(DEV_OPEN_ID fid, bdd_vlight_sample_t *s);
+WSN_ERR_NO bdd_vlight_ioctl(DEV_OPEN_ID fid, WSN_U32 cmd, void *arg);</pre>
+
+<pre>/* bdd/bdd_vled/bdd_vled.h */
+#define BDD_VLED_PATH   "/vbus/vled"
+#define BDD_VLED_NAME   "vled"
+
+typedef struct {
+    WSN_U8 r, g, b;     /* 0..255 */
+    WSN_U8 on;          /* 0 = 灭   */
+} bdd_vled_rgb_t;
+
+void       bdd_vled_register(void);
+WSN_ERR_NO bdd_vled_open(DEV_OPEN_ID *fid);
+WSN_ERR_NO bdd_vled_close(DEV_OPEN_ID fid);
+WSN_ERR_NO bdd_vled_write(DEV_OPEN_ID fid, const bdd_vled_rgb_t *c);
+WSN_ERR_NO bdd_vled_ioctl(DEV_OPEN_ID fid, WSN_U32 cmd, void *arg);</pre>
+
+<ul>
+  <li><strong>路径最后一段必须等于设备名</strong>（<code>/vbus/vlight</code> ↔ <code>"vlight"</code>），总线按名字完全相等绑定；</li>
+  <li>设备名上限 <code>CONFIG_DEV_NAME_LEN_MAX</code>（20，含结尾 <code>'\0'</code>），<code>wsn_drv_init()</code> 会截断；</li>
+  <li>ioctl 号是<strong>设备私有</strong>的，不同设备用同一个数字互不冲突；</li>
+  <li>读接口用 <code>valid</code> 表达“这次有没有数据”，不要靠返回错误码区分（与 <code>/vbus/touch</code> 一致）；</li>
+  <li>所有 BDD 设备都是<strong>独占打开</strong>：一个 fid 一个使用者。</li>
+</ul>
+
+<h3 id="case-driver">2. 驱动 + 设备对象：注册四件套</h3>
+<p>每台设备实现 5 个回调（<code>open / close / read / write / ioctl</code>），再用同样的四步挂上总线。
+   第二台（<code>vled</code>）只是把名字、回调和目录换掉，形状完全一样。</p>
+
+<pre>static WSN_DRIVER        light_drv;
+static WSN_DEVICE        light_dev;
+static WSN_DEV_OPERATION light_ops;
+
+static WSN_U32 light_install(struct DEV_OBJ *obj)
+{
+    (void)obj;
+    wsn_printf("[vlight] installed on the virtual bus\r\n");
+    return 0;
+}
+static WSN_U32 light_uninstall(struct DEV_OBJ *obj)
+{
+    (void)obj;
+    return 0;
+}
+
+void bdd_vlight_register(void)
+{
+    wsn_drv_init(&amp;light_drv, TYPE_ONLY_ONCE,
+                 light_install, light_uninstall,
+                 (WSN_U8 *)BDD_VLIGHT_NAME);
+    wsn_drv_register(&amp;light_drv, (WSN_U8 *)"/vbus");
+
+    wsn_dev_init(&amp;light_dev, (WSN_U8 *)BDD_VLIGHT_NAME, ~0, WSN_NULL);
+    wsn_ops_init(&amp;light_ops, light_open, light_close,
+                 light_read, WSN_NULL, light_ioctl);
+    wsn_dev_register(&amp;light_dev, &amp;light_ops, (WSN_U8 *)"/vbus");
+}</pre>
+
+<p>回调按设备真实行为写。模拟器把“硬件”省掉：光感在读取时合成，灯在写入时打印。
+   下面只列出关键回调，<code>close</code> / <code>ioctl</code> 的空实现与现有设备同形，省略。</p>
+
+<pre>static WSN_U32 light_open(struct WSN_DEVICE *dev)
+{
+    (void)dev;
+    return WSN_ERR_NON;
+}
+
+static WSN_U32 light_read(struct WSN_DEVICE *dev, WSN_U8 *buf, WSN_U32 len)
+{
+    bdd_vlight_sample_t *s = (bdd_vlight_sample_t *)buf;
+
+    (void)dev;
+    if (s == WSN_NULL || len != sizeof(*s)) {
+        return WSN_ERR_PARAM;
+    }
+    s->valid = 1;
+    s->lux   = 300u + (wsn_get_msec() / 10u) % 700u;   /* 模拟日照变化 */
+    s->ts_ms = wsn_get_msec();
+    return WSN_ERR_NON;
+}
+
+static WSN_U32 led_write(struct WSN_DEVICE *dev, WSN_U8 *buf, WSN_U32 len)
+{
+    bdd_vled_rgb_t *c = (bdd_vled_rgb_t *)buf;
+
+    (void)dev;
+    if (c == WSN_NULL || len != sizeof(*c)) {
+        return WSN_ERR_PARAM;
+    }
+    g_led = *c;
+    wsn_printf("[vled] r=%u g=%u b=%u on=%u\r\n",
+               c->r, c->g, c->b, c->on);
+    return WSN_ERR_NON;
+}</pre>
+
+<pre>/* 薄封装：上层只看见这两个函数，看不到 dev_* 与 ioctl */
+WSN_ERR_NO bdd_vlight_open(DEV_OPEN_ID *fid)
+{
+    return dev_open((WSN_U8 *)BDD_VLIGHT_PATH, O_RDONLY, fid);
+}
+WSN_U32 bdd_vlight_read(DEV_OPEN_ID fid, bdd_vlight_sample_t *s)
+{
+    return dev_read(fid, (WSN_U8 *)s, sizeof(*s));
+}</pre>
+
+<div class="callout warn">
+  <b>真硬件的中断侧只做一件事：写环形队列。</b> 参考 <code>bdd_touch_win32.c</code> /
+  <code>bdd_encoder_win32.c</code> 的生产者—消费者分圈：ISR 不读总线、不分配、不打印，
+  消费与手势归纳都在读取侧做。与硬件无关的缓冲区只能用 <code>wsn_mem_alloc()</code>，
+  不能用 libc <code>malloc</code>。
+</div>
+
+<h3 id="case-port">3. 挂到板级并进构建</h3>
+<p>设备写好了，还要让启动流程知道它。三个位置：</p>
+
+<pre>/* bdd/bdd_init_table.h */
+extern WSN_VOID bdd_vlight_register(WSN_VOID);
+extern WSN_VOID bdd_vled_register(WSN_VOID);</pre>
+
+<pre>/* port/wsn_port.c 的 port_bdd_init()：与 encoder / sensors 并列 */
+bdd_vlight_register();
+bdd_vled_register();</pre>
+
+<ul>
+  <li><strong>没有该硬件的平台</strong>：在对应 BSP 文件里给 <code>bdd_vlight_register()</code> 一个空实现（<code>void</code> 函数什么都不做），
+      和现有设备一样，这样 <code>bdd_init_table.h</code> 在任何平台都能编译；</li>
+  <li><strong>Windows 模拟器</strong>：<code>Makefile.mingw</code> 的 <code>INCDIRS</code> 加两个目录，
+      <code>SRCS</code> 加两个 <code>*.c</code>；</li>
+  <li><strong>裸机</strong>：把对应板级的 <code>.c</code> 加进工程；契约头与上层代码不动。</li>
+</ul>
+
+<p>启动后应能看到两行安装日志（就是上面 <code>install</code> 回调打印的）：</p>
+<pre>[vlight] installed on the virtual bus
+[vled] installed on the virtual bus</pre>
+
+<h3 id="case-js">4. 暴露给脚本：绑定是唯一翻译点</h3>
+<p>脚本永远看不到设备路径、ioctl 号或 <code>DEV_OPEN_ID</code>。两种接法，按“这个能力归谁”来选：</p>
+
+<table>
+  <tr><th>脚本要做的事</th><th>接法</th><th>现有先例</th></tr>
+  <tr><td>读产品自己的一个值</td><td>产品启动时 <code>sys_bindings_add_number("lux", get_lux)</code> → 脚本 <code>sys.lux()</code></td><td><code>app/watch/watch_sensors.c</code></td></tr>
+  <tr><td>命令 / 写入 / 流，所有脚本可用</td><td>L3 加 <code>os.*</code> 绑定，内部 open 设备并调 <code>bdd_*</code></td><td><code>js_bindings_audio.c</code>（<code>os.audio</code>）、<code>js_bindings_video.c</code></td></tr>
+</table>
+
+<p><strong>只读值的名额是编译期固定的</strong>：<code>sys_bindings_add_number()</code> 的表目前是
+   <code>SYS_EXT_MAX = 8</code> 个槽位，watch 已经用满 8 个。再加只读值要么扩大这张表，
+   要么像本案例一样把设备整体接到 <code>os.*</code> 上。</p>
+
+<p>案例用 <code>os.env</code> + <code>os.led</code>，两台设备在首次调用时懒打开，之后一直复用同一个 fid：</p>
+
+<pre>/* third_party/os_port/js/js_bindings_env.c */
+static DEV_OPEN_ID g_light = DEV_OPEN_ID_INVALID;
+static DEV_OPEN_ID g_led   = DEV_OPEN_ID_INVALID;
+
+static int open_once(DEV_OPEN_ID *fid, WSN_ERR_NO (*open)(DEV_OPEN_ID *))
+{
+    if (*fid != DEV_OPEN_ID_INVALID) {
+        return 1;
+    }
+    if (open(fid) != WSN_ERR_NON) {
+        *fid = DEV_OPEN_ID_INVALID;
+        return 0;
+    }
+    return 1;
+}
+
+static jerry_value_t env_lux(const jerry_call_info_t *ci,
+                             const jerry_value_t args[],
+                             const jerry_length_t n)
+{
+    bdd_vlight_sample_t s;
+
+    (void)ci; (void)args; (void)n;
+    if (!open_once(&amp;g_light, bdd_vlight_open)) {
+        return jerry_number(0);            /* 设备不在：读 0，脚本照常跑 */
+    }
+    if (!bdd_vlight_read(g_light, &amp;s) || !s.valid) {
+        return jerry_number(0);
+    }
+    return jerry_number((double)s.lux);
+}
+
+static jerry_value_t led_set(const jerry_call_info_t *ci,
+                             const jerry_value_t args[],
+                             const jerry_length_t n)
+{
+    bdd_vled_rgb_t c;
+
+    (void)ci;
+    if (n &lt; 3 ||
+        !jerry_value_is_number(args[0]) ||
+        !jerry_value_is_number(args[1]) ||
+        !jerry_value_is_number(args[2])) {
+        return jerry_throw_sz(JERRY_ERROR_TYPE, "os.led.set(r,g,b)");
+    }
+    c.r  = (WSN_U8)jerry_value_as_number(args[0]);
+    c.g  = (WSN_U8)jerry_value_as_number(args[1]);
+    c.b  = (WSN_U8)jerry_value_as_number(args[2]);
+    c.on = 1;
+    if (!open_once(&amp;g_led, bdd_vled_open)) {
+        return jerry_boolean(false);
+    }
+    return jerry_boolean(bdd_vled_write(g_led, &amp;c) == WSN_ERR_NON);
+}</pre>
+
+<p>再把对象挂到引擎的 <code>os</code> 上——位置就在 <code>js_bindings.c</code> 的
+   <code>js_bindings_init()</code> 里、创建完 <code>os</code> 之后：</p>
+
+<pre>int js_bindings_env_init(void)
+{
+    jerry_value_t global = jerry_current_realm();
+    jerry_value_t os     = jerry_object_get_sz(global, "os");
+    jerry_value_t env    = jerry_object();
+    jerry_value_t led    = jerry_object();
+    int ok = 1;
+
+    ok = put_fn(env, "lux", env_lux) &amp;&amp; ok;
+    ok = put_fn(led, "set", led_set) &amp;&amp; ok;
+    ok = put_obj(os, "env", env) &amp;&amp; ok;
+    ok = put_obj(os, "led", led) &amp;&amp; ok;
+
+    jerry_value_free(led);
+    jerry_value_free(env);
+    jerry_value_free(os);
+    jerry_value_free(global);
+    return ok ? 0 : -1;
+}</pre>
+
+<div class="callout">
+  <code>put_fn</code> / <code>put_obj</code> 就是 <code>js_bindings.c</code> 里的
+  <code>set_fn</code> / <code>set_prop</code>（静态函数，复制一份或导出）。注册后还要在
+  <code>js_bindings_deinit()</code> 里关掉两个 fid：<code>bdd_vlight_close()</code> /
+  <code>bdd_vled_close()</code>，并把句柄复位成 <code>DEV_OPEN_ID_INVALID</code>，
+  否则引擎重启后旧句柄会让“独占打开”失败。参数在生产代码里要 clamp 到 0–255。
+</div>
+
+<h3 id="case-app">5. 小程序：<code>mood</code></h3>
+<p>小程序放在设备文件系统的 <code>&lt;product&gt;/apps/mood/main.js</code>，manifest 就是文件头注释。
+   常驻应用用 <code>sys.frame()</code> 拿帧，不要在脚本里写 <code>while</code> 死循环。</p>
+
+<pre>// @name 情绪灯
+// @color 0xff9f43
+// @icon 灯
+// @resident 1
+
+var W = 466;
+
+lv.parent(0);
+var bg = lv.panel(0, 0, W, W, 0x0c1526);
+lv.set_gradient(bg, 0x04070f);
+
+var title = lv.label('情绪灯', 0, 0);
+lv.set_font(title, 'cjk22');
+lv.align(title, 'top_mid', 0, 64);
+
+var luxLbl = lv.label('-- lx', 0, 0);
+lv.set_font(luxLbl, 'cjk16');
+lv.align(luxLbl, 'top_mid', 0, 120);
+
+function clamp(v, lo, hi) {
+  return v &lt; lo ? lo : (v &gt; hi ? hi : v);
+}
+
+sys.frame(function (dt) {
+  var lux = os.env.lux();                  /* 0 = 设备不存在或读失败 */
+  var k   = clamp(lux / 1000, 0, 1);
+
+  os.led.set(Math.round(255 * k), 60, Math.round(255 * (1 - k)));
+  lv.set_text(luxLbl, '光照 ' + Math.round(lux) + ' lx');
+}, 500);
+
+sys.onBack(function () {
+  os.led.set(0, 0, 0);                     /* 离开前关灯 */
+  sys.askBack();
+  return true;
+});</pre>
+
+<p>框架不会因为设备缺失而拒绝运行脚本：<code>os.env.lux()</code> 返回 0，画面照样出，
+   这正是绑定在失败时返回 <code>0</code> / <code>false</code>、而不是抛异常的原因。
+   如果脚本里出现新的中文，还要重新生成字体子集（<code>tools/scripts/gen_sys_fonts.py</code>），
+   否则新字会变成方块。</p>
+
+<h3 id="case-verify">6. 验证与排错</h3>
+<ul class="check">
+  <li>启动日志出现两行 <code>installed on the virtual bus</code>；<code>wsnOS.exe list</code> 能看到 watch；</li>
+  <li>应用列表出现「情绪灯」，点开后光照数字在变化，控制台能看到 <code>[vled] r=… g=… b=…</code>；</li>
+  <li>把 <code>mood</code> 退回后台再回来，灯与读数继续更新（帧模型在后台也跑）；</li>
+  <li>故意把设备名改错：日志少一行、脚本读到 0，但界面不崩、不报错；</li>
+  <li>连续跑 10 分钟，<code>[mon] heap</code> 不持续上涨（绑定只在首次调用 open，帧里不分配）；</li>
+  <li>返回键退出后灯熄灭；再次进入不出现“设备已被占用”。</li>
+</ul>
+
+<table>
+  <tr><th>现象</th><th>先查什么</th></tr>
+  <tr><td>日志没有 installed</td><td><code>port_bdd_init()</code> 没调用；该平台分支没编进 <code>.c</code>；<code>bdd_init_table.h</code> 漏声明</td></tr>
+  <tr><td>打开失败 / 读到 0</td><td>路径最后一段与设备名不一致；注册被截断（名字超过 19 字节）；设备已被另一个 fid 独占</td></tr>
+  <tr><td>脚本里 <code>os.env</code> 是 undefined</td><td><code>js_bindings_env_init()</code> 没接进 <code>js_bindings_init()</code>；<code>CONFIG_JS=0</code>；返回值没检查</td></tr>
+  <tr><td><code>os.led.set</code> 没反应</td><td>设备是 <code>O_WRONLY</code>，写错方向；<code>len</code> 不是 <code>sizeof(bdd_vled_rgb_t)</code>；结构体布局在头文件里改了但没重编两边</td></tr>
+  <tr><td>每帧内存上涨</td><td>在 <code>sys.frame()</code> 里 open/close 或 <code>wsn_mem_alloc()</code>；绑定应缓存 fid</td></tr>
+  <tr><td>中文方块</td><td>新增中文后没跑字体子集生成脚本</td></tr>
+  <tr><td>中断里卡死 / 偶发崩溃</td><td>ISR 里调了总线、打印或 <code>wsn_mem_alloc()</code>；应只写队列</td></tr>
+</table>
+
+<h3>第 3、4 台设备要改哪里</h3>
+<p>同样的六步，每台设备一份；<strong>内核、系统框架、LVGL 都不用动</strong>：</p>
+
+<table>
+  <tr><th>#</th><th>位置</th><th>改什么</th></tr>
+  <tr><td>1</td><td><code>bdd/bdd_&lt;name&gt;/bdd_&lt;name&gt;.h</code></td><td>新路径、新名字、ioctl、样本结构、封装声明</td></tr>
+  <tr><td>2</td><td><code>bdd/bdd_&lt;name&gt;/bdd_&lt;name&gt;_&lt;plat&gt;.c</code></td><td>5 个回调 + <code>bdd_&lt;name&gt;_register()</code>；模拟器与板级各一份实现</td></tr>
+  <tr><td>3</td><td><code>bdd/bdd_init_table.h</code></td><td>加一行 <code>extern</code>；没有硬件的平台给空实现</td></tr>
+  <tr><td>4</td><td><code>port/wsn_port.c</code> 的 <code>port_bdd_init()</code></td><td>调用 <code>bdd_&lt;name&gt;_register()</code></td></tr>
+  <tr><td>5</td><td><code>Makefile.mingw</code> / 裸机工程</td><td>头文件目录（<code>INCDIRS</code>）与源文件（<code>SRCS</code>）各加一条</td></tr>
+  <tr><td>6</td><td>绑定 + 小程序</td><td>只读产品值 → <code>sys.*</code>；命令/流 → <code>os.*</code>；然后脚本调用</td></tr>
+</table>
+
+<div class="callout warn">
+  <b>同类多台设备</b>（例如两颗灯 <code>led0</code> / <code>led1</code>）：每台要有<strong>不同的名字和路径</strong>
+  （总线按名字绑定），各自的设备对象与打开句柄；驱动的回调实现可以共用（用实例结构区分），
+  但每台设备仍要各自注册自己的 driver / device。不要把两台设备注册成同一个名字，也不要把
+  <code>TYPE_ONLY_ONCE</code> 误当成“只能有一个设备”——它说的是安装回调在第一个设备注册时调用、
+  在最后一个注销时调用。
+</div>
+
+<p>这套顺序就是整个系统的接入形状：<strong>设备只认总线，绑定只认设备，脚本只认绑定</strong>。
+   换板子时第 1、5、6 步几乎不变，变的是第 2 步里“谁产生样本、谁接收命令”。</p>
+
+</section>
+
+<!-- ===================================================================== -->
+<section id="build">
+<h2>构建与运行</h2>
+
+<div class="grid2">
+  <div>
+    <h4>Windows 模拟器</h4>
+    <pre>make -f Makefile.mingw            <span class="c"># 默认 LVGL=1 JS=1 GIF=1 LCD_DEPTH=16</span>
+.\output\wsnOS.exe watch
+.\output\wsnOS.exe wsndemo
+.\output\wsnOS.exe list
+<span class="c"># 有 wine 时也可：make -f Makefile.mingw run ARGS=watch</span></pre>
+  </div>
+  <div>
+    <h4>Linux 模拟器（GCC）</h4>
+    <pre>make                 <span class="c"># output/wsnOS（ELF）</span>
+./output/wsnOS sleep
+./output/wsnOS list
+bash tools/scripts/run_linux_demos.sh</pre>
+    <p style="color:var(--muted);font-size:13px">Windows 上可在 WSL 里跑；非界面 demo 全部可用。</p>
+  </div>
+</div>
+
+<h4>构建开关（Makefile.mingw）</h4>
+<table>
+  <tr><th>变量</th><th>默认</th><th>作用</th></tr>
+  <tr><td><code>LVGL</code></td><td>1</td><td>LVGL、框架、产品界面；0 = 只有内核/BDD 演示</td></tr>
+  <tr><td><code>JS</code></td><td>1</td><td>JerryScript、小程序/JS 主界面；0 = 只有 C 应用</td></tr>
+  <tr><td><code>GIF</code></td><td>1</td><td>LVGL 的 GIF 解码器 + <code>lv.gif()</code></td></tr>
+  <tr><td><code>LCD_DEPTH</code></td><td>16</td><td>帧缓冲 / LVGL 绘制格式：16 = RGB565，32 = ARGB8888；影响帧缓冲、绘制缓冲、刷新带宽和 <code>LV_COLOR_FORMAT_DEFAULT</code></td></tr>
+</table>
+<p>对应宏：<code>CONFIG_LVGL</code>、<code>CONFIG_JS</code>、<code>CONFIG_GIF</code>、<code>CONFIG_LCD_COLOR_DEPTH</code>
+   （另见 <code>wsn_config.h</code> 的 <code>CONFIG_*</code>）。改开关会重编全部目标文件；
+   Makefile 的配置标记文件会自动处理。</p>
+</section>
+
+<!-- ===================================================================== -->
+<section id="budget">
+<h2>资源预算（移植参考）</h2>
+<p>以当前 watch 产品 + LVGL + JS（默认 RGB565）的实测为准（模拟器数字，32 位目标通常更小）：</p>
+<table>
+  <tr><th>项</th><th>典型值</th><th>说明</th></tr>
+  <tr><td>内核堆 <code>CONFIG_MEM_SIZE</code></td><td><strong>1 MB 起，推荐 2 MB</strong></td><td>LVGL 控件、PNG 解码、脚本源码、fs 缓存。watch 主界面实测 439.1 KB（模拟器池 8 MB）</td></tr>
+  <tr><td>JerryScript 堆</td><td><strong>128–256 KB</strong>（当前 512 KB）</td><td><code>JERRY_GLOBAL_HEAP_SIZE</code>，静态池；watch 主界面实测 28 KB / 511 KB</td></tr>
+  <tr><td>框架任务栈</td><td><strong>32 KB</strong>（8K units × 4 B）</td><td>LVGL + JS + 所有小程序；Win64 上 1 unit = 8 B 即 64 KB，实测峰值 21.1 KB</td></tr>
+  <tr><td>内核任务栈</td><td>模拟器 16–32 KB，裸机按 <code>wsn_config.h</code> 小默认值</td><td>idle / monitor / btm / lcd_pump，实测峰值 8.7–13.8 KB（模拟器）</td></tr>
+  <tr><td>静态数据 + 缓冲</td><td>几十 KB 起</td><td>框架静态数据、注册表、主页缓存等；视频帧缓冲另算</td></tr>
+  <tr><td>PSRAM（外置）</td><td><strong>1 MB 起，推荐 4 MB</strong></td><td>默认 RGB565：帧缓冲 424 KB + 绘制缓冲 21 KB；ARGB8888：848 KB + 43 KB；再加图片/GIF/画布（模拟器模型 4096 KB）</td></tr>
+  <tr><td>Flash</td><td><strong>2 MB 起，推荐 4 MB</strong></td><td>代码 + 两套中文字体子集（约 467 KB）+ LVGL</td></tr>
+</table>
+<div class="callout">
+  面板自带 GRAM 时，整屏帧缓冲可以不要（LVGL 用 22 KB（RGB565）/ 44 KB（ARGB8888）分段缓冲直接画进屏），
+  PSRAM 只留给图片/GIF。视频（MP4/MPEG-TS）在无硬件解码器的 MCU 上不建议保留。
+</div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="checklist">
+<h2>移植检查单</h2>
+
+<table>
+  <tr><th>层</th><th>必须</th><th>可选</th><th>验收</th></tr>
+  <tr>
+    <td>L0 BSP</td>
+    <td>cpu_sr_save/restore、上下文切换、first_switch、tick、bsp_init、port_stack_init 分支</td>
+    <td>中断下半部、异步信号、RTC/时区</td>
+    <td><code>[mon]</code> 正常打印；<code>sleep</code> demo 的 2/4/6/8 s 任务按时醒来</td>
+  </tr>
+  <tr>
+    <td>L1 内核</td>
+    <td>CONFIG_MEM_SIZE、任务栈大小、需要的 CONFIG_* 模块</td>
+    <td>运行时监控（CONFIG_TASK_MONITOR）</td>
+    <td><code>sem / mutex / mqueue / eflags / timer / cqueue / mem</code> demo 全部通过</td>
+  </tr>
+  <tr>
+    <td>L2 设备</td>
+    <td><code>/vbus/lcd</code>、<code>/vbus/touch</code></td>
+    <td>encoder / speaker / video / sensors</td>
+    <td>设备在启动日志里“installed on the virtual bus”；触摸能点、编码器能转</td>
+  </tr>
+  <tr>
+    <td>L3 适配</td>
+    <td>lv_port_display、lv_port_mem、fs 后端</td>
+    <td>JS HAL、LVGL <code>A:</code> 盘</td>
+    <td>窗口出画面；<code>fs</code> demo 读写通过；JS demo 能跑</td>
+  </tr>
+  <tr>
+    <td>L4 框架</td>
+    <td>SYS_HAL、配置、至少一个主界面</td>
+    <td>三块边缘页、C 一级页、传感器值</td>
+    <td>翻页/拉页面/返回正常；小程序能启动并返回</td>
+  </tr>
+  <tr>
+    <td>L5 产品</td>
+    <td>产品目录、demo 表、构建、素材</td>
+    <td>JS 主界面、额外应用</td>
+    <td><code>wsnOS.exe &lt;product&gt;</code> 起得来；回归测试通过</td>
+  </tr>
+</table>
+
+<h4>回归入口</h4>
+<ul>
+  <li><code>python -I tools\tests\gesture_test.py</code> —— 框架手势 / 翻页 / 边缘页 / 音乐滑条</li>
+  <li><code>python -I tools\tests\encoder_test.py</code> —— 编码器：转动、单击、连击、长按、反向防抖、框架翻页</li>
+  <li><code>output\wsnOS.exe selftest</code> —— 分页器纯算术（环形槽位、松手落点）</li>
+  <li><code>bash tools/scripts/run_linux_demos.sh</code> —— Linux 上全部非界面 demo</li>
+</ul>
+</section>
+
+<!-- ===================================================================== -->
+<section id="refs">
+<h2>参考索引</h2>
+<table>
+  <tr><th>文档</th><th>内容</th></tr>
+  <tr><td><a href="ARCHITECTURE.md">ARCHITECTURE.md</a></td><td>分层、约束、各层约束与模块表</td></tr>
+  <tr><td><a href="SYS_FRAMEWORK.md">SYS_FRAMEWORK.md</a></td><td>框架：主界面、页面、分页器、小程序、JS API、编码器、后台会话</td></tr>
+  <tr><td><a href="BDD_LCD.md">BDD_LCD.md</a></td><td>屏幕 / 触摸 / 编码器设备与窗口的对应关系</td></tr>
+  <tr><td><a href="BDD_SPEAKER.md">BDD_SPEAKER.md</a> · <a href="BDD_VIDEO.md">BDD_VIDEO.md</a></td><td>音频与视频设备契约</td></tr>
+  <tr><td><a href="LVGL_PORT.md">LVGL_PORT.md</a> · <a href="JS_PORT.md">JS_PORT.md</a></td><td>两个第三方移植层的细节与上板步骤</td></tr>
+  <tr><td><a href="BUILDING.md">BUILDING.md</a> · <a href="SETUP_LINUX.md">SETUP_LINUX.md</a> · <a href="README_WIN.md">README_WIN.md</a></td><td>编译、Linux 工具链、Windows 运行</td></tr>
+  <tr><td><a href="TEST_PLAN.md">TEST_PLAN.md</a></td><td>测试与回归计划</td></tr>
+</table>
+</section>
+
+<footer>
+  wsnOS · 架构 / 接口 / 移植指南。文档随代码走：接口以 <code>sys_interface.h</code>、各 <code>bdd_*.h</code>、
+  <code>wsn_api.h</code>、<code>fs.h</code>、<code>js_hal.h</code> 为准；本页给出的是地图，不是逐字段的参考手册。
+</footer>
+
+</main>
+</div>
+
+<script>
+/* 目录高亮：滚动时把当前小节标出来（无 JS 也能用）。 */
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav a[href^="#"]'));
+  var map = {};
+  links.forEach(function (a) {
+    var id = a.getAttribute('href').slice(1);
+    var el = document.getElementById(id);
+    if (el) map[id] = a;
+  });
+  var ids = Object.keys(map);
+  if (!('IntersectionObserver' in window) || ids.length === 0) return;
+  var obs = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      links.forEach(function (a) { a.style.background = ''; a.style.color = ''; });
+      var a = map[e.target.id];
+      if (a) { a.style.background = 'rgba(90,209,255,.08)'; a.style.color = '#e6edf7'; }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  ids.forEach(function (id) { obs.observe(document.getElementById(id)); });
+})();
+</script>
+</body>
+</html>

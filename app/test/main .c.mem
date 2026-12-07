@@ -1,0 +1,131 @@
+/****************************************************************************************************
+*  winOS - Copyright (c) 2013 by Shengnan Wu, All Rights Reserved
+*
+*  File: main.c
+*
+*  QQ : 493578882
+*
+* Description:
+* ============
+*
+****************************************************************************************************/
+
+#include "win_api.h"
+#include "win_test.h"
+
+
+WIN_U8 mem[50*1024];
+
+int main(int argc, char **argv)
+{
+	WIN_U8 *base[25], *base1;
+
+	CPU_SR_ALLOC();
+
+	CPU_ENTER_CRITICAL();
+	
+	bsp_init();
+//	win_os_init();
+
+//	win_sleep_test();
+//	win_slice_test();
+//	win_sem_test();
+//	win_eflags_test();
+//	win_signal_test();
+//	win_mqueue_test();
+//	win_mutex_test();
+//	win_timer_test();
+//	win_irq_test();
+//	wsn_smartChef();
+//	win_os_start();
+	os_mem_init( mem, 50*1024 );
+	CPU_EXIT_CRITICAL();
+
+
+	win_mem_printf();
+	base[0] = win_mem_alloc( 19 );
+    win_printf(" alloc size : 19 ; address : %ld \r\n", (WIN_ADDR)base[0] );
+	win_mem_printf();
+	base[1] = win_mem_alloc( 512 );
+    win_printf(" alloc size : 512 ; address : %ld \r\n", (WIN_ADDR)base[1] );
+	win_mem_printf();
+	base[2] = win_mem_alloc( 125 );
+    win_printf(" alloc size : 125 ; address : %ld \r\n", (WIN_ADDR)base[2] );
+	win_mem_printf();
+	base[3] = win_mem_alloc( 5 );
+    win_printf(" alloc size : 5 ; address : %ld \r\n", (WIN_ADDR)base[3] );
+	win_mem_printf();
+	base[4] = win_mem_alloc( 1 );
+    win_printf(" alloc size : 1 ; address : %ld \r\n", (WIN_ADDR)base[4] );
+	win_mem_printf();   
+	base[5] = win_mem_alloc( 3310 );
+    win_printf(" alloc size : 3310 ; address : %ld \r\n", (WIN_ADDR)base[5] );
+	win_mem_printf();  
+
+    win_mem_free( base[1] ); 
+    win_printf(" free size : 512; address : %ld \r\n", (WIN_ADDR)base[1] );
+	win_mem_printf(); 
+
+	base[1] = win_mem_alloc( 4589 );
+    win_printf(" alloc size : 4589 ; address : %ld \r\n", (WIN_ADDR)base[1] );
+	win_mem_printf();  
+
+	base[9] = win_mem_alloc( 1044 );
+    win_printf(" alloc size : 1044 ; address : %ld \r\n", (WIN_ADDR)base[9] );
+	win_mem_printf();  	
+
+    win_mem_free( base[4] ); 
+    win_printf(" free size : 1; address : %ld \r\n", (WIN_ADDR)base[4] );
+	win_mem_printf(); 
+
+
+    win_mem_free( base[5] ); 
+    win_printf(" free size : 3310; address : %ld \r\n", (WIN_ADDR)base[5] );
+	win_mem_printf(); 
+
+    win_mem_free( base[1] ); 
+    win_printf(" free size : 4589; address : %ld \r\n", (WIN_ADDR)base[1] );
+	win_mem_printf(); 
+
+	base[7] = win_mem_alloc( 1024 );
+    win_printf(" alloc size : 1024 ; address : %ld \r\n", (WIN_ADDR)base[7] );
+	win_mem_printf();  
+
+	win_mem_free( base[9] ); 
+    win_printf(" free size : 1044; address : %ld \r\n", (WIN_ADDR)base[1] );
+	win_mem_printf(); 
+
+
+
+    win_mem_free( base[3] ); 
+    win_printf(" free size : 5; address : %ld \r\n", (WIN_ADDR)base[3] );
+	win_mem_printf(); 
+
+    base1 =  win_mem_alloc( 1025 );
+    win_printf(" alloc size : 1025 ; address : %ld \r\n", (WIN_ADDR)base1 );
+	win_mem_printf();
+
+    win_mem_free( base[2] ); 
+    win_printf(" free size : 125; address : %ld \r\n", (WIN_ADDR)base[2] );
+	win_mem_printf(); 
+
+    win_mem_free( base[0] ); 
+    win_printf(" free size : 19; address : %ld \r\n", (WIN_ADDR)base[0] );
+	win_mem_printf(); 
+
+    win_mem_free( base1  ); 
+    win_printf(" free size : 1025; address : %ld \r\n", base1 );
+	win_mem_printf(); 
+
+	win_mem_free( base[7] ); 
+    win_printf(" free size : 1024; address : %ld \r\n", (WIN_ADDR)base[7] );
+	win_mem_printf(); 
+
+
+
+	while (1)
+	{
+
+	}
+	return 0;
+}

@@ -1,0 +1,29 @@
+# Build output.  output/makefile is hand-written (the Linux link step uses it),
+# everything else in output/ is generated.
+output/*
+!output/makefile
+*.o
+*.d
+*.exe
+tools/dist/
+__pycache__/
+*.pyc
+*.stackdump
+
+# Logs produced by running demos / tests
+*.log
+output/*.log
+test_logs/
+
+# Runtime state written by the watch demo (last chosen home screen)
+fs_win32/watch/home.cfg
+
+# Private scratch notes (not part of the project)
+_first_msgs.txt
+
+# Editor / OS temp
+*~
+*.swp
+.DS_Store
+.vscode/
+.idea/

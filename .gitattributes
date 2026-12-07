@@ -1,0 +1,29 @@
+# Normalize text files in the repository, native line endings on checkout.
+* text=auto
+
+# Windows scripts must keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Makefiles and shell/CI scripts must keep LF.
+makefile text eol=lf
+Makefile.mingw text eol=lf
+*.sh text eol=lf
+
+# kernel/src/wsn_mem.c deliberately keeps its original GBK encoding.
+kernel/src/wsn_mem.c -text
+
+# Binary assets: never convert.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.mp4 binary
+*.ts binary
+*.wav binary
+*.zip binary
+*.rar binary
+*.pdf binary
+*.ttf binary
+*.bin binary
